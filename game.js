@@ -92,20 +92,80 @@
     phase: i * 0.7,
   }));
 
-  // Level 1: Structured Tutorial Challenge
-  // Progresses from forest floor -> low branch -> simple gap -> higher branches -> upper canopy
-  const PLATFORMS = [
-    // Step 2: First easy low branch (83px above floor)
-    { x: 450, y: 555, w: 200, h: 26, type: "branch" },
-    // Step 3: Simple gap & step up (75px higher, 80px gap)
-    { x: 730, y: 480, w: 200, h: 26, type: "branch" },
-    // Step 4: Higher branch
-    { x: 970, y: 400, w: 200, h: 24, type: "branch" },
-    // Step 5: Upper canopy platforms leading left
-    { x: 680, y: 310, w: 210, h: 24, type: "canopy" },
-    { x: 390, y: 230, w: 210, h: 24, type: "canopy" },
-    { x: 130, y: 155, w: 190, h: 24, type: "canopy", isFinish: true },
+  // Level Definitions
+  const LEVELS = [
+    // Level 1: Structured Tutorial Challenge
+    {
+      platforms: [
+        { x: 450, y: 555, w: 200, h: 26, type: "branch" },
+        { x: 730, y: 480, w: 200, h: 26, type: "branch" },
+        { x: 970, y: 400, w: 200, h: 24, type: "branch" },
+        { x: 680, y: 310, w: 210, h: 24, type: "canopy" },
+        { x: 390, y: 230, w: 210, h: 24, type: "canopy" },
+        { x: 130, y: 155, w: 190, h: 24, type: "canopy", isFinish: true },
+      ],
+      seeds: [
+        { x: 230, y: 612, radius: 10, phase: 0.2 },
+        { x: 360, y: 612, radius: 10, phase: 0.9 },
+        { x: 550, y: 529, radius: 10, phase: 1.5 },
+        { x: 830, y: 454, radius: 10, phase: 2.1 },
+        { x: 1070, y: 374, radius: 10, phase: 0.6 },
+        { x: 785, y: 284, radius: 10, phase: 1.3 },
+        { x: 495, y: 204, radius: 10, phase: 2.4 },
+        { x: 225, y: 129, radius: 10, phase: 1.8 },
+      ],
+    },
+    // Level 2: Challenging Rainforest Arena (more platforms, wider gaps, complex seed placements)
+    {
+      platforms: [
+        // Lower split branches
+        { x: 250, y: 545, w: 155, h: 26, type: "branch" },
+        { x: 860, y: 545, w: 155, h: 26, type: "branch" },
+        // Mid-lower stepping branches with wider gaps
+        { x: 540, y: 465, w: 160, h: 26, type: "branch" },
+        { x: 100, y: 400, w: 145, h: 24, type: "branch" },
+        { x: 1020, y: 395, w: 150, h: 24, type: "branch" },
+        // Upper-mid canopy
+        { x: 340, y: 325, w: 150, h: 24, type: "canopy" },
+        { x: 750, y: 315, w: 150, h: 24, type: "canopy" },
+        // High canopy & finish
+        { x: 545, y: 230, w: 145, h: 24, type: "canopy" },
+        { x: 830, y: 150, w: 165, h: 24, type: "canopy", isFinish: true },
+      ],
+      seeds: [
+        // Floor & jump-arc seeds
+        { x: 460, y: 612, radius: 10, phase: 0.3 },
+        { x: 760, y: 612, radius: 10, phase: 1.4 },
+        // Lower branches
+        { x: 325, y: 519, radius: 10, phase: 0.8 },
+        { x: 935, y: 519, radius: 10, phase: 2.0 },
+        // Mid-air arc between lower and center branch
+        { x: 465, y: 470, radius: 10, phase: 1.1 },
+        { x: 620, y: 439, radius: 10, phase: 2.5 },
+        // Outer high branches
+        { x: 170, y: 374, radius: 10, phase: 0.5 },
+        { x: 1095, y: 369, radius: 10, phase: 1.9 },
+        // Upper canopy
+        { x: 415, y: 299, radius: 10, phase: 2.3 },
+        { x: 825, y: 289, radius: 10, phase: 0.9 },
+        // High canopy & finish
+        { x: 615, y: 204, radius: 10, phase: 1.6 },
+        { x: 912, y: 124, radius: 10, phase: 2.7 },
+      ],
+    },
   ];
+
+  let PLATFORMS = [];
+  let SEEDS = [];
+
+  function loadLevel(levelNumber) {
+    const index = (levelNumber - 1) % LEVELS.length;
+    const def = LEVELS[index];
+    PLATFORMS = def.platforms.map((p) => ({ ...p }));
+    SEEDS = def.seeds.map((s) => ({ ...s, collected: false }));
+  }
+
+  loadLevel(1);
 
   const FLOWERS = [
     { x: 95, y: 642, color: "#ff6b6b", center: "#ffd166", scale: 1.0 },
@@ -114,23 +174,6 @@
     { x: 760, y: 643, color: "#ffbe0b", center: "#fb5607", scale: 0.9 },
     { x: 980, y: 641, color: "#ff5c8a", center: "#fff07c", scale: 1.0 },
     { x: 1145, y: 644, color: "#ff7b54", center: "#ffd56b", scale: 0.85 },
-  ];
-
-  // Tutorial seeds guiding the player along the path
-  const SEEDS = [
-    // Step 1: Easy floor seeds (teaches walking & collecting)
-    { x: 230, y: 612, radius: 10, phase: 0.2, collected: false },
-    { x: 360, y: 612, radius: 10, phase: 0.9, collected: false },
-    // Step 2: First jump onto low branch
-    { x: 550, y: 529, radius: 10, phase: 1.5, collected: false },
-    // Step 3: Simple gap jump
-    { x: 830, y: 454, radius: 10, phase: 2.1, collected: false },
-    // Step 4: Higher branch
-    { x: 1070, y: 374, radius: 10, phase: 0.6, collected: false },
-    // Step 5: Upper canopy progression
-    { x: 785, y: 284, radius: 10, phase: 1.3, collected: false },
-    { x: 495, y: 204, radius: 10, phase: 2.4, collected: false },
-    { x: 225, y: 129, radius: 10, phase: 1.8, collected: false },
   ];
 
   // --- Drawing Helpers ---
@@ -624,6 +667,7 @@
     for (const seed of SEEDS) {
       seed.collected = false;
     }
+    loadLevel(level);
   }
 
   canvas.addEventListener("click", (event) => {
@@ -1068,26 +1112,29 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    const hints = [
-      {
-        text: "A / D or ← → to Move",
-        x: 220,
-        y: 565,
-        visible: !SEEDS[0].collected || !SEEDS[1].collected,
-      },
-      {
-        text: "SPACE or ↑ to Jump",
-        x: 420,
-        y: 510,
-        visible: !SEEDS[2].collected,
-      },
-      {
-        text: "Jump across gaps!",
-        x: 690,
-        y: 435,
-        visible: !SEEDS[3].collected,
-      },
-    ];
+    const hints =
+      level === 1
+        ? [
+            {
+              text: "A / D or ← → to Move",
+              x: 220,
+              y: 565,
+              visible: !SEEDS[0].collected || !SEEDS[1].collected,
+            },
+            {
+              text: "SPACE or ↑ to Jump",
+              x: 420,
+              y: 510,
+              visible: !SEEDS[2].collected,
+            },
+            {
+              text: "Jump across gaps!",
+              x: 690,
+              y: 435,
+              visible: !SEEDS[3].collected,
+            },
+          ]
+        : [];
 
     for (const hint of hints) {
       if (!hint.visible) continue;
