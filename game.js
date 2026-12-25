@@ -634,13 +634,15 @@
   const GAME_TITLE = "Canopy Quest";
   const POINTS_PER_SEED = 100;
   const MAX_LIVES = 3;
+  const LEVEL_TIME_LIMIT = 60;
   let score = 0;
   let lives = MAX_LIVES;
   let collectedSeedsCount = 0;
   let level = 1;
-  let levelTime = 0;
+  let timeRemaining = LEVEL_TIME_LIMIT;
   let levelComplete = false;
   let gameOver = false;
+  let loseReason = "";
 
   // Next Level button bounds (logical coordinates)
   const NEXT_BTN = {
@@ -674,7 +676,9 @@
   function startNextLevel() {
     level += 1;
     levelComplete = false;
-    levelTime = 0;
+    gameOver = false;
+    loseReason = "";
+    timeRemaining = LEVEL_TIME_LIMIT;
     collectedSeedsCount = 0;
 
     player.x = 90;
@@ -694,8 +698,9 @@
   function restartCurrentLevel() {
     lives = MAX_LIVES;
     gameOver = false;
+    loseReason = "";
     levelComplete = false;
-    levelTime = 0;
+    timeRemaining = LEVEL_TIME_LIMIT;
     collectedSeedsCount = 0;
 
     player.x = 90;
@@ -852,6 +857,7 @@
 
         if (lives <= 0) {
           gameOver = true;
+          loseReason = "Out of Lives!";
           player.vx = 0;
           player.vy = 0;
           player.state = "idle";
@@ -1246,11 +1252,11 @@
     ctx.lineTo(rightPanelX + 305, 54);
     ctx.stroke();
 
-    // Timer
-    ctx.fillStyle = "#b5e48c";
+    // Countdown Timer (turns red when <= 10s)
+    ctx.fillStyle = timeRemaining <= 10 ? "#ff6b6b" : "#b5e48c";
     ctx.font = "700 16px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "right";
-    ctx.fillText(`TIME ${formatTime(levelTime)}`, rightPanelX + rightPanelW - 20, 40);
+    ctx.fillText(`TIME ${formatTime(timeRemaining)}`, rightPanelX + rightPanelW - 20, 40);
 
     ctx.restore();
   }
@@ -1321,7 +1327,7 @@
       ctx.fillStyle = gameOver ? "#ff6b6b" : "#ffe66d";
       ctx.font = "700 28px system-ui, -apple-system, sans-serif";
       ctx.fillText(
-        gameOver ? "Out of Lives!" : `Level ${level} Complete!`,
+        gameOver ? loseReason || "Game Over!" : `Level ${level} Complete!`,
         LOGICAL_WIDTH / 2,
         boxY + 46
       );
@@ -1331,7 +1337,7 @@
       ctx.fillText(
         gameOver
           ? `Score: ${score} • Try Level ${level} again`
-          : `All ${SEEDS.length} seeds collected • Score: ${score} • Time: ${formatTime(levelTime)}`,
+          : `All ${SEEDS.length} seeds collected • Score: ${score} • Time Left: ${formatTime(timeRemaining)}`,
         LOGICAL_WIDTH / 2,
         boxY + 84
       );
@@ -1357,7 +1363,16 @@
   function update(dt) {
     elapsedTime += dt;
     if (!levelComplete && !gameOver) {
-      levelTime += dt;
+      timeRemaining = Math.max(0, timeRemaining - dt);
+      if (timeRemaining <= 0) {
+        gameOver = true;
+        loseReason = "Time's Up!";
+        player.vx = 0;
+        player.vy = 0;
+        player.state = "idle";
+        return;
+      }
+
       updatePlayer(dt);
       updateSeeds();
       updateHazards(dt);
