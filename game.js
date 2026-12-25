@@ -104,7 +104,7 @@
     // Step 5: Upper canopy platforms leading left
     { x: 680, y: 310, w: 210, h: 24, type: "canopy" },
     { x: 390, y: 230, w: 210, h: 24, type: "canopy" },
-    { x: 130, y: 155, w: 190, h: 24, type: "canopy" },
+    { x: 130, y: 155, w: 190, h: 24, type: "canopy", isFinish: true },
   ];
 
   const FLOWERS = [
@@ -326,6 +326,36 @@
     ctx.beginPath();
     ctx.roundRect(x - 4, y, w + 8, 12, 8);
     ctx.fill();
+
+    // Finish platform beacon/flag
+    if (p.isFinish) {
+      const allCollected = collectedSeedsCount === SEEDS.length;
+      const flagX = x + 28;
+      const flagTopY = y - 46;
+
+      // Pole
+      ctx.strokeStyle = "#f7e8c8";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(flagX, y);
+      ctx.lineTo(flagX, flagTopY);
+      ctx.stroke();
+
+      // Pennant
+      ctx.fillStyle = allCollected ? "#ffe66d" : "#ff9f1c";
+      ctx.beginPath();
+      ctx.moveTo(flagX, flagTopY);
+      ctx.lineTo(flagX + 26, flagTopY + 9);
+      ctx.lineTo(flagX, flagTopY + 18);
+      ctx.closePath();
+      ctx.fill();
+
+      // Finish label
+      ctx.fillStyle = allCollected ? "#ffe66d" : "#f7f9f2";
+      ctx.font = "700 11px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("FINISH", flagX + 12, flagTopY - 8);
+    }
   }
 
   function drawPlatform(p) {
@@ -545,8 +575,75 @@
   let score = 0;
   let collectedSeedsCount = 0;
   let level = 1;
+  let levelTime = 0;
+  let levelComplete = false;
 
-  // Game loop state
+  // Next Level button bounds (logical coordinates)
+  const NEXT_BTN = {
+    x: LOGICAL_WIDTH / 2 - 90,
+    y: LOGICAL_HEIGHT / 2 + 24,
+    w: 180,
+    h: 44,
+  };
+
+  function checkLevelCompletion() {
+    if (levelComplete || collectedSeedsCount < SEEDS.length || !player.onGround) {
+      return;
+    }
+
+    const finishPlatform = PLATFORMS.find((p) => p.isFinish);
+    if (!finishPlatform) return;
+
+    const onFinishX =
+      player.x + player.width > finishPlatform.x &&
+      player.x < finishPlatform.x + finishPlatform.w;
+    const onFinishY = Math.abs(player.y + player.height - finishPlatform.y) < 2;
+
+    if (onFinishX && onFinishY) {
+      levelComplete = true;
+      player.vx = 0;
+      player.vy = 0;
+      player.state = "idle";
+    }
+  }
+
+  function startNextLevel() {
+    level += 1;
+    levelComplete = false;
+    levelTime = 0;
+    collectedSeedsCount = 0;
+
+    player.x = 90;
+    player.y = FLOOR_Y - player.height;
+    player.vx = 0;
+    player.vy = 0;
+    player.facing = 1;
+    player.onGround = true;
+    player.state = "idle";
+
+    for (const seed of SEEDS) {
+      seed.collected = false;
+    }
+  }
+
+  canvas.addEventListener("click", (event) => {
+    if (!levelComplete) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = LOGICAL_WIDTH / rect.width;
+    const scaleY = LOGICAL_HEIGHT / rect.height;
+    const clickX = (event.clientX - rect.left) * scaleX;
+    const clickY = (event.clientY - rect.top) * scaleY;
+
+    if (
+      clickX >= NEXT_BTN.x &&
+      clickX <= NEXT_BTN.x + NEXT_BTN.w &&
+      clickY >= NEXT_BTN.y &&
+      clickY <= NEXT_BTN.y + NEXT_BTN.h
+    ) {
+      startNextLevel();
+    }
+  });
   let lastTimestamp = 0;
   let elapsedTime = 0;
 
@@ -960,7 +1057,7 @@
     ctx.fillStyle = "#b5e48c";
     ctx.font = "700 16px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "right";
-    ctx.fillText(`TIME ${formatTime(elapsedTime)}`, rightPanelX + rightPanelW - 20, 40);
+    ctx.fillText(`TIME ${formatTime(levelTime)}`, rightPanelX + rightPanelW - 20, 40);
 
     ctx.restore();
   }
@@ -1010,27 +1107,42 @@
       ctx.fillText(hint.text, hint.x, hint.y);
     }
 
-    // Level 1 Complete banner when all seeds are collected
-    if (collectedSeedsCount === SEEDS.length) {
-      ctx.fillStyle = "rgba(13, 30, 22, 0.85)";
+    // Level Complete modal & Next Level button
+    if (levelComplete) {
+      const boxW = 420;
+      const boxH = 190;
+      const boxX = LOGICAL_WIDTH / 2 - boxW / 2;
+      const boxY = LOGICAL_HEIGHT / 2 - boxH / 2 - 20;
+
+      ctx.fillStyle = "rgba(13, 30, 22, 0.92)";
       ctx.strokeStyle = "#ffe66d";
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.roundRect(LOGICAL_WIDTH / 2 - 190, 90, 380, 74, 16);
+      ctx.roundRect(boxX, boxY, boxW, boxH, 18);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = "#ffe66d";
-      ctx.font = "700 24px system-ui, -apple-system, sans-serif";
-      ctx.fillText("Level 1 Complete!", LOGICAL_WIDTH / 2, 116);
+      ctx.font = "700 28px system-ui, -apple-system, sans-serif";
+      ctx.fillText(`Level ${level} Complete!`, LOGICAL_WIDTH / 2, boxY + 46);
 
-      ctx.fillStyle = "#b5e48c";
-      ctx.font = "600 15px system-ui, -apple-system, sans-serif";
+      ctx.fillStyle = "#f7f9f2";
+      ctx.font = "600 16px system-ui, -apple-system, sans-serif";
       ctx.fillText(
-        `All ${SEEDS.length} seeds collected • Score: ${score}`,
+        `All ${SEEDS.length} seeds collected • Score: ${score} • Time: ${formatTime(levelTime)}`,
         LOGICAL_WIDTH / 2,
-        144
+        boxY + 84
       );
+
+      // Next Level button
+      ctx.fillStyle = "#70e000";
+      ctx.beginPath();
+      ctx.roundRect(NEXT_BTN.x, NEXT_BTN.y, NEXT_BTN.w, NEXT_BTN.h, 12);
+      ctx.fill();
+
+      ctx.fillStyle = "#0d1e16";
+      ctx.font = "700 17px system-ui, -apple-system, sans-serif";
+      ctx.fillText("Next Level", LOGICAL_WIDTH / 2, NEXT_BTN.y + NEXT_BTN.h / 2);
     }
 
     ctx.restore();
@@ -1038,8 +1150,12 @@
 
   function update(dt) {
     elapsedTime += dt;
-    updatePlayer(dt);
-    updateSeeds();
+    if (!levelComplete) {
+      levelTime += dt;
+      updatePlayer(dt);
+      updateSeeds();
+      checkLevelCompletion();
+    }
   }
 
   function render() {
