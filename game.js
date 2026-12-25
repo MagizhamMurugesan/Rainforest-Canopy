@@ -93,19 +93,20 @@
   }));
 
   // Single-screen platformer-friendly branch & canopy platform layout
-  // Max jump height is ~116px (jumpForce -560, gravity 1350), so tiers are spaced 80-105px apart
+  // Max jump height is ~116px (jumpForce -560, gravity 1350), so tiers are spaced 85-100px apart
+  // Kept clear of the top-left HUD and bottom-corner foreground foliage
   const PLATFORMS = [
     // Lower branches
-    { x: 100, y: 540, w: 220, h: 26, type: "branch" },
-    { x: 860, y: 535, w: 240, h: 26, type: "branch" },
+    { x: 110, y: 540, w: 220, h: 26, type: "branch" },
+    { x: 910, y: 535, w: 230, h: 26, type: "branch" },
     // Mid-level branches
-    { x: 420, y: 445, w: 260, h: 26, type: "branch" },
-    { x: 130, y: 355, w: 200, h: 24, type: "branch" },
-    { x: 760, y: 350, w: 230, h: 24, type: "branch" },
+    { x: 450, y: 445, w: 260, h: 26, type: "branch" },
+    { x: 150, y: 350, w: 200, h: 24, type: "branch" },
+    { x: 790, y: 345, w: 220, h: 24, type: "branch" },
     // High canopy platforms
-    { x: 410, y: 260, w: 230, h: 24, type: "canopy" },
-    { x: 690, y: 175, w: 210, h: 24, type: "canopy" },
-    { x: 210, y: 185, w: 180, h: 24, type: "canopy" },
+    { x: 440, y: 250, w: 230, h: 24, type: "canopy" },
+    { x: 220, y: 165, w: 190, h: 24, type: "canopy" },
+    { x: 730, y: 165, w: 210, h: 24, type: "canopy" },
   ];
 
   const FLOWERS = [
@@ -117,25 +118,22 @@
     { x: 1145, y: 644, color: "#ff7b54", center: "#ffd56b", scale: 0.85 },
   ];
 
-  // Collectible glowing seeds placed on platforms and at different heights
+  // Collectible glowing seeds placed cleanly across all tiers without overcrowding
   const SEEDS = [
     // Forest floor
-    { x: 460, y: 612, radius: 10, phase: 0.2, collected: false },
-    { x: 720, y: 612, radius: 10, phase: 1.1, collected: false },
+    { x: 470, y: 612, radius: 10, phase: 0.2, collected: false },
+    { x: 730, y: 612, radius: 10, phase: 1.1, collected: false },
     // Lower branches
-    { x: 170, y: 514, radius: 10, phase: 0.6, collected: false },
-    { x: 250, y: 514, radius: 10, phase: 1.8, collected: false },
-    { x: 940, y: 509, radius: 10, phase: 2.4, collected: false },
-    { x: 1020, y: 509, radius: 10, phase: 0.9, collected: false },
+    { x: 220, y: 514, radius: 10, phase: 0.6, collected: false },
+    { x: 1025, y: 509, radius: 10, phase: 2.4, collected: false },
     // Mid-level branches
-    { x: 500, y: 419, radius: 10, phase: 1.4, collected: false },
-    { x: 600, y: 419, radius: 10, phase: 2.8, collected: false },
-    { x: 225, y: 329, radius: 10, phase: 0.4, collected: false },
-    { x: 875, y: 324, radius: 10, phase: 2.1, collected: false },
+    { x: 580, y: 419, radius: 10, phase: 1.4, collected: false },
+    { x: 250, y: 324, radius: 10, phase: 0.4, collected: false },
+    { x: 900, y: 319, radius: 10, phase: 2.1, collected: false },
     // High canopy platforms
-    { x: 525, y: 234, radius: 10, phase: 1.7, collected: false },
-    { x: 300, y: 159, radius: 10, phase: 0.8, collected: false },
-    { x: 795, y: 149, radius: 10, phase: 2.5, collected: false },
+    { x: 555, y: 224, radius: 10, phase: 1.7, collected: false },
+    { x: 315, y: 139, radius: 10, phase: 0.8, collected: false },
+    { x: 835, y: 139, radius: 10, phase: 2.5, collected: false },
   ];
 
   // --- Drawing Helpers ---
