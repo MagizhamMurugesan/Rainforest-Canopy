@@ -72,30 +72,374 @@
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
 
+  // --- Rainforest Environment Data ---
+
+  const VINES = [
+    { x: 110, length: 240, swaySpeed: 1.1, phase: 0.2, leafCount: 8, color: "#2d7a3e" },
+    { x: 240, length: 170, swaySpeed: 1.4, phase: 1.5, leafCount: 6, color: "#3b944b" },
+    { x: 470, length: 140, swaySpeed: 0.9, phase: 2.3, leafCount: 5, color: "#266b36" },
+    { x: 790, length: 185, swaySpeed: 1.25, phase: 0.9, leafCount: 6, color: "#338544" },
+    { x: 1020, length: 220, swaySpeed: 1.0, phase: 1.8, leafCount: 7, color: "#2b733b" },
+    { x: 1175, length: 260, swaySpeed: 1.35, phase: 2.9, leafCount: 9, color: "#235e30" },
+  ];
+
+  const POLLEN_MOTES = Array.from({ length: 28 }, (_, i) => ({
+    x: (i * 173) % LOGICAL_WIDTH,
+    y: 90 + ((i * 97) % 520),
+    radius: 1.5 + (i % 3) * 0.9,
+    speedY: 8 + (i % 5) * 3,
+    driftAmp: 12 + (i % 4) * 6,
+    phase: i * 0.7,
+  }));
+
+  // Single-screen platformer-friendly branch & mossy ledge layout
+  const PLATFORMS = [
+    { x: 120, y: 520, w: 230, h: 28, type: "branch" },
+    { x: 450, y: 450, w: 260, h: 28, type: "branch" },
+    { x: 840, y: 500, w: 240, h: 28, type: "branch" },
+    { x: 250, y: 320, w: 210, h: 26, type: "branch" },
+    { x: 700, y: 300, w: 230, h: 26, type: "branch" },
+    { x: 490, y: 200, w: 190, h: 24, type: "branch" },
+  ];
+
+  const FLOWERS = [
+    { x: 95, y: 642, color: "#ff6b6b", center: "#ffd166", scale: 1.0 },
+    { x: 310, y: 644, color: "#ff9f1c", center: "#fff3b0", scale: 0.85 },
+    { x: 560, y: 640, color: "#f72585", center: "#ffe66d", scale: 1.05 },
+    { x: 760, y: 643, color: "#ffbe0b", center: "#fb5607", scale: 0.9 },
+    { x: 980, y: 641, color: "#ff5c8a", center: "#fff07c", scale: 1.0 },
+    { x: 1145, y: 644, color: "#ff7b54", center: "#ffd56b", scale: 0.85 },
+  ];
+
+  // --- Drawing Helpers ---
+
+  function drawSkyAndSunbeams() {
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+    skyGrad.addColorStop(0, "#1d5c63");
+    skyGrad.addColorStop(0.35, "#3a8e7c");
+    skyGrad.addColorStop(0.7, "#76c893");
+    skyGrad.addColorStop(1, "#b5e48c");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    // Warm sun glow in upper-left canopy
+    const sunGrad = ctx.createRadialGradient(220, 80, 20, 220, 80, 420);
+    sunGrad.addColorStop(0, "rgba(255, 245, 180, 0.45)");
+    sunGrad.addColorStop(0.5, "rgba(255, 230, 140, 0.14)");
+    sunGrad.addColorStop(1, "rgba(255, 230, 140, 0)");
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    // Diagonal sunbeams filtering through the trees
+    ctx.save();
+    const beams = [
+      { x: 140, wTop: 70, wBot: 210, alpha: 0.09 },
+      { x: 380, wTop: 90, wBot: 260, alpha: 0.07 },
+      { x: 720, wTop: 65, wBot: 190, alpha: 0.06 },
+      { x: 960, wTop: 80, wBot: 220, alpha: 0.05 },
+    ];
+    for (const beam of beams) {
+      const beamGrad = ctx.createLinearGradient(beam.x, 0, beam.x + 180, LOGICAL_HEIGHT);
+      beamGrad.addColorStop(0, `rgba(255, 248, 196, ${beam.alpha})`);
+      beamGrad.addColorStop(1, "rgba(255, 248, 196, 0)");
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(beam.x, 0);
+      ctx.lineTo(beam.x + beam.wTop, 0);
+      ctx.lineTo(beam.x + beam.wBot + 220, LOGICAL_HEIGHT);
+      ctx.lineTo(beam.x + 140, LOGICAL_HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawDistantJungle() {
+    // Far misty ridge
+    ctx.fillStyle = "#2b7a6b";
+    ctx.beginPath();
+    ctx.moveTo(0, 440);
+    ctx.quadraticCurveTo(210, 350, 440, 410);
+    ctx.quadraticCurveTo(720, 470, 960, 375);
+    ctx.quadraticCurveTo(1140, 320, LOGICAL_WIDTH, 390);
+    ctx.lineTo(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    ctx.lineTo(0, LOGICAL_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+
+    // Distant silhouette tree tops
+    ctx.fillStyle = "#226656";
+    for (let x = -40; x < LOGICAL_WIDTH + 60; x += 75) {
+      const h = 390 + Math.sin(x * 0.03) * 35;
+      ctx.beginPath();
+      ctx.arc(x, h, 55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Soft atmospheric mist band
+    const mistGrad = ctx.createLinearGradient(0, 360, 0, 560);
+    mistGrad.addColorStop(0, "rgba(181, 228, 140, 0)");
+    mistGrad.addColorStop(0.5, "rgba(205, 240, 180, 0.18)");
+    mistGrad.addColorStop(1, "rgba(181, 228, 140, 0)");
+    ctx.fillStyle = mistGrad;
+    ctx.fillRect(0, 360, LOGICAL_WIDTH, 200);
+  }
+
+  function drawTreeTrunk(x, width, topY, bottomY, color, highlightColor) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x - width * 0.45, topY);
+    ctx.quadraticCurveTo(x - width * 0.35, (topY + bottomY) * 0.5, x - width * 0.75, bottomY);
+    ctx.lineTo(x + width * 0.75, bottomY);
+    ctx.quadraticCurveTo(x + width * 0.35, (topY + bottomY) * 0.5, x + width * 0.45, topY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle sunlit bark highlight on left side
+    ctx.fillStyle = highlightColor;
+    ctx.beginPath();
+    ctx.moveTo(x - width * 0.42, topY);
+    ctx.quadraticCurveTo(x - width * 0.32, (topY + bottomY) * 0.5, x - width * 0.65, bottomY);
+    ctx.lineTo(x - width * 0.35, bottomY);
+    ctx.quadraticCurveTo(x - width * 0.15, (topY + bottomY) * 0.5, x - width * 0.18, topY);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawMidgroundTrees() {
+    const trunks = [
+      { x: 95, w: 72, top: 40, color: "#3d2b24", hi: "#594036" },
+      { x: 350, w: 54, top: 60, color: "#453229", hi: "#63493c" },
+      { x: 640, w: 62, top: 30, color: "#3b2922", hi: "#543c32" },
+      { x: 930, w: 58, top: 50, color: "#453229", hi: "#63493c" },
+      { x: 1185, w: 80, top: 20, color: "#36251f", hi: "#4f382f" },
+    ];
+
+    for (const t of trunks) {
+      drawTreeTrunk(t.x, t.w, t.top, 660, t.color, t.hi);
+    }
+
+    // Lush layered canopy clusters at the top
+    const canopyClusters = [
+      { x: 60, y: 40, r: 95, c: "#1b5e32" },
+      { x: 180, y: 25, r: 105, c: "#237a40" },
+      { x: 330, y: 45, r: 90, c: "#2d934c" },
+      { x: 480, y: 20, r: 100, c: "#1f6f39" },
+      { x: 640, y: 35, r: 110, c: "#288545" },
+      { x: 810, y: 25, r: 95, c: "#21733b" },
+      { x: 960, y: 45, r: 105, c: "#2e964e" },
+      { x: 1120, y: 25, r: 100, c: "#1d6334" },
+      { x: 1240, y: 45, r: 95, c: "#17522b" },
+    ];
+
+    for (const cluster of canopyClusters) {
+      ctx.fillStyle = cluster.c;
+      ctx.beginPath();
+      ctx.arc(cluster.x, cluster.y, cluster.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sunlit leaf highlight
+      ctx.fillStyle = "rgba(167, 232, 114, 0.22)";
+      ctx.beginPath();
+      ctx.arc(cluster.x - cluster.r * 0.2, cluster.y - cluster.r * 0.2, cluster.r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawBranchPlatform(p) {
+    const { x, y, w, h } = p;
+
+    // Wooden branch body
+    ctx.fillStyle = "#4d3528";
+    ctx.beginPath();
+    ctx.roundRect(x, y + 6, w, h - 6, 12);
+    ctx.fill();
+
+    // Bark underside shadow
+    ctx.fillStyle = "#36241b";
+    ctx.beginPath();
+    ctx.roundRect(x + 4, y + h - 8, w - 8, 8, 6);
+    ctx.fill();
+
+    // Vibrant mossy top layer
+    const mossGrad = ctx.createLinearGradient(x, y, x, y + 14);
+    mossGrad.addColorStop(0, "#76c84d");
+    mossGrad.addColorStop(1, "#388e3c");
+    ctx.fillStyle = mossGrad;
+    ctx.beginPath();
+    ctx.roundRect(x - 4, y, w + 8, 13, 8);
+    ctx.fill();
+
+    // Small hanging moss tufts
+    ctx.fillStyle = "#4caf50";
+    for (let mx = x + 18; mx < x + w - 18; mx += 36) {
+      ctx.beginPath();
+      ctx.arc(mx, y + 12, 5, 0, Math.PI);
+      ctx.fill();
+    }
+  }
+
+  function drawVine(vine, time) {
+    const sway = Math.sin(time * vine.swaySpeed + vine.phase) * 14;
+    const startX = vine.x;
+    const startY = 0;
+    const endX = vine.x + sway;
+    const endY = vine.length;
+    const cpX = vine.x + sway * 0.45;
+    const cpY = vine.length * 0.5;
+
+    ctx.strokeStyle = "#22572e";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.quadraticCurveTo(cpX, cpY, endX, endY);
+    ctx.stroke();
+
+    // Leaves along the vine
+    ctx.fillStyle = vine.color;
+    for (let i = 1; i <= vine.leafCount; i++) {
+      const t = i / (vine.leafCount + 1);
+      const invT = 1 - t;
+      const lx = invT * invT * startX + 2 * invT * t * cpX + t * t * endX;
+      const ly = invT * invT * startY + 2 * invT * t * cpY + t * t * endY;
+      const dir = i % 2 === 0 ? 1 : -1;
+
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(dir * 0.6 + sway * 0.01);
+      ctx.beginPath();
+      ctx.ellipse(dir * 8, 0, 9, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawFlower(f) {
+    ctx.save();
+    ctx.translate(f.x, f.y);
+    ctx.scale(f.scale, f.scale);
+
+    // Stem
+    ctx.strokeStyle = "#2d7a3e";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 14);
+    ctx.lineTo(0, 0);
+    ctx.stroke();
+
+    // Petals
+    ctx.fillStyle = f.color;
+    for (let i = 0; i < 5; i++) {
+      const angle = (i * Math.PI * 2) / 5;
+      ctx.beginPath();
+      ctx.ellipse(
+        Math.cos(angle) * 6,
+        Math.sin(angle) * 6,
+        5,
+        3.5,
+        angle,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
+
+    // Center
+    ctx.fillStyle = f.center;
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawForestFloor() {
+    // Rich soil base
+    const earthGrad = ctx.createLinearGradient(0, 645, 0, LOGICAL_HEIGHT);
+    earthGrad.addColorStop(0, "#3d2a20");
+    earthGrad.addColorStop(1, "#211610");
+    ctx.fillStyle = earthGrad;
+    ctx.fillRect(0, 648, LOGICAL_WIDTH, LOGICAL_HEIGHT - 648);
+
+    // Lush grass & moss top strip
+    const grassGrad = ctx.createLinearGradient(0, 636, 0, 662);
+    grassGrad.addColorStop(0, "#76c84d");
+    grassGrad.addColorStop(1, "#2e7d32");
+    ctx.fillStyle = grassGrad;
+    ctx.fillRect(0, 638, LOGICAL_WIDTH, 20);
+
+    // Grass blades & small ferns along the floor
+    ctx.fillStyle = "#52b788";
+    for (let gx = 10; gx < LOGICAL_WIDTH; gx += 22) {
+      const h = 10 + ((gx * 13) % 10);
+      ctx.beginPath();
+      ctx.moveTo(gx, 640);
+      ctx.lineTo(gx + 5, 640 - h);
+      ctx.lineTo(gx + 10, 640);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    for (const flower of FLOWERS) {
+      drawFlower(flower);
+    }
+  }
+
+  function drawPollenMotes(time) {
+    for (const mote of POLLEN_MOTES) {
+      const y = (mote.y - time * mote.speedY) % 560;
+      const wrappedY = y < 60 ? y + 560 : y;
+      const x = mote.x + Math.sin(time * 0.9 + mote.phase) * mote.driftAmp;
+
+      ctx.fillStyle = "rgba(255, 246, 179, 0.55)";
+      ctx.beginPath();
+      ctx.arc(x, wrappedY, mote.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawForegroundFraming() {
+    // Dark silhouette leaves in bottom corners for depth
+    ctx.fillStyle = "#133a20";
+    const corners = [
+      { x: 0, y: 720, r: 95 },
+      { x: 70, y: 725, r: 70 },
+      { x: 1280, y: 720, r: 95 },
+      { x: 1210, y: 725, r: 70 },
+    ];
+    for (const c of corners) {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   // Game loop state
   let lastTimestamp = 0;
+  let elapsedTime = 0;
 
   function update(dt) {
-    // Update game state here (dt is in seconds)
-    void dt;
+    elapsedTime += dt;
   }
 
   function render() {
     ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Placeholder background & status text
-    ctx.fillStyle = "#161a23";
-    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    drawSkyAndSunbeams();
+    drawDistantJungle();
+    drawMidgroundTrees();
 
-    ctx.fillStyle = "#8b95a5";
-    ctx.font = "20px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(
-      `Canvas Ready (${LOGICAL_WIDTH}x${LOGICAL_HEIGHT})`,
-      LOGICAL_WIDTH / 2,
-      LOGICAL_HEIGHT / 2
-    );
+    for (const vine of VINES) {
+      drawVine(vine, elapsedTime);
+    }
+
+    for (const platform of PLATFORMS) {
+      drawBranchPlatform(platform);
+    }
+
+    drawForestFloor();
+    drawPollenMotes(elapsedTime);
+    drawForegroundFraming();
   }
 
   function gameLoop(timestamp) {
