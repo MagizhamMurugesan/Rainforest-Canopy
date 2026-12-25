@@ -152,17 +152,27 @@
         { x: 615, y: 204, radius: 10, phase: 1.6 },
         { x: 912, y: 124, radius: 10, phase: 2.7 },
       ],
+      hazards: [
+        // Predictable falling thorny leaf
+        { type: "falling", x: 620, startY: 70, endY: 638, speedY: 115, radius: 12, phase: 0.0 },
+        // Swinging thorny branch
+        { type: "swing", anchorX: 465, anchorY: 160, length: 145, amplitude: 0.65, speed: 1.8, radius: 13, phase: 0.5 },
+        // Patrolling spiky pod
+        { type: "patrol", minX: 540, maxX: 700, y: 618, speed: 1.6, radius: 13, phase: 1.2 },
+      ],
     },
   ];
 
   let PLATFORMS = [];
   let SEEDS = [];
+  let HAZARDS = [];
 
   function loadLevel(levelNumber) {
     const index = (levelNumber - 1) % LEVELS.length;
     const def = LEVELS[index];
     PLATFORMS = def.platforms.map((p) => ({ ...p }));
     SEEDS = def.seeds.map((s) => ({ ...s, collected: false }));
+    HAZARDS = (def.hazards || []).map((h) => ({ ...h, x: h.x || h.anchorX || h.minX, y: h.y || h.startY || h.anchorY }));
   }
 
   loadLevel(1);
@@ -610,6 +620,7 @@
     onGround: true,
     state: "idle", // "idle" | "walk" | "jump" | "fall"
     animTime: 0,
+    invulnTimer: 0,
   };
 
   // Scoring & HUD state
@@ -771,6 +782,43 @@
     }
 
     player.animTime += dt;
+    if (player.invulnTimer > 0) {
+      player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+    }
+  }
+
+  function updateHazards(dt) {
+    for (const h of HAZARDS) {
+      if (h.type === "falling") {
+        h.y += h.speedY * dt;
+        if (h.y > h.endY) {
+          h.y = h.startY;
+        }
+      } else if (h.type === "swing") {
+        const angle = Math.sin(levelTime * h.speed + h.phase) * h.amplitude;
+        h.x = h.anchorX + Math.sin(angle) * h.length;
+        h.y = h.anchorY + Math.cos(angle) * h.length;
+      } else if (h.type === "patrol") {
+        const t = (Math.sin(levelTime * h.speed + h.phase) + 1) * 0.5;
+        h.x = h.minX + t * (h.maxX - h.minX);
+      }
+
+      if (player.invulnTimer > 0) continue;
+
+      const closestX = Math.max(player.x, Math.min(h.x, player.x + player.width));
+      const closestY = Math.max(player.y, Math.min(h.y, player.y + player.height));
+      const dx = h.x - closestX;
+      const dy = h.y - closestY;
+
+      if (dx * dx + dy * dy <= h.radius * h.radius) {
+        // Respawn cleanly at level start with brief invulnerability
+        player.x = 90;
+        player.y = FLOOR_Y - player.height;
+        player.vx = 0;
+        player.vy = 0;
+        player.invulnTimer = 1.0;
+      }
+    }
   }
 
   function updateSeeds() {
@@ -791,7 +839,42 @@
     }
   }
 
+  function drawHazards() {
+    for (const h of HAZARDS) {
+      ctx.save();
+
+      if (h.type === "swing") {
+        ctx.strokeStyle = "#7a2e2e";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(h.anchorX, h.anchorY);
+        ctx.lineTo(h.x, h.y);
+        ctx.stroke();
+      }
+
+      // Spiky crimson hazard body
+      ctx.fillStyle = "#e63946";
+      ctx.strokeStyle = "#ffb703";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner warning core
+      ctx.fillStyle = "#ffd166";
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.radius * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
   function drawExplorer(p, time) {
+    if (p.invulnTimer > 0 && Math.floor(p.invulnTimer * 12) % 2 === 0) {
+      return;
+    }
     const cx = p.x + p.width / 2;
     const bottomY = p.y + p.height;
 
@@ -1201,6 +1284,7 @@
       levelTime += dt;
       updatePlayer(dt);
       updateSeeds();
+      updateHazards(dt);
       checkLevelCompletion();
     }
   }
@@ -1226,6 +1310,7 @@
       drawSeed(seed, elapsedTime);
     }
 
+    drawHazards();
     drawExplorer(player, elapsedTime);
     drawPollenMotes(elapsedTime);
     drawForegroundFraming();
