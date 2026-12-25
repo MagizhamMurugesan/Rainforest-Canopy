@@ -424,7 +424,9 @@
     height: 56,
     vx: 0,
     vy: 0,
-    speed: 280,
+    maxSpeed: 300,
+    accel: 2200,
+    friction: 1800,
     jumpForce: -560,
     gravity: 1350,
     facing: 1, // 1 = right, -1 = left
@@ -440,16 +442,23 @@
   function updatePlayer(dt) {
     const moveLeft = keys.ArrowLeft || keys.KeyA;
     const moveRight = keys.ArrowRight || keys.KeyD;
-    const jumpPressed = keys.ArrowUp || keys.KeyW || keys.Space;
+    const jumpPressed = keys.Space || keys.ArrowUp;
 
     if (moveLeft && !moveRight) {
-      player.vx = -player.speed;
+      player.vx -= player.accel * dt;
+      if (player.vx < -player.maxSpeed) player.vx = -player.maxSpeed;
       player.facing = -1;
     } else if (moveRight && !moveLeft) {
-      player.vx = player.speed;
+      player.vx += player.accel * dt;
+      if (player.vx > player.maxSpeed) player.vx = player.maxSpeed;
       player.facing = 1;
     } else {
-      player.vx = 0;
+      // Smooth deceleration
+      if (player.vx > 0) {
+        player.vx = Math.max(0, player.vx - player.friction * dt);
+      } else if (player.vx < 0) {
+        player.vx = Math.min(0, player.vx + player.friction * dt);
+      }
     }
 
     if (jumpPressed && player.onGround) {
@@ -459,16 +468,23 @@
 
     player.vy += player.gravity * dt;
 
-    // Horizontal movement & screen bounds
+    // Horizontal movement & canvas bounds
     player.x += player.vx * dt;
-    if (player.x < 16) player.x = 16;
-    if (player.x + player.width > LOGICAL_WIDTH - 16) {
-      player.x = LOGICAL_WIDTH - 16 - player.width;
+    if (player.x < 0) {
+      player.x = 0;
+      player.vx = 0;
+    } else if (player.x + player.width > LOGICAL_WIDTH) {
+      player.x = LOGICAL_WIDTH - player.width;
+      player.vx = 0;
     }
 
     // Vertical movement & one-way platform + floor collision
     const prevBottom = player.y + player.height;
     player.y += player.vy * dt;
+    if (player.y < 0) {
+      player.y = 0;
+      if (player.vy < 0) player.vy = 0;
+    }
     const newBottom = player.y + player.height;
 
     player.onGround = false;
