@@ -630,18 +630,17 @@
     invulnTimer: 0,
   };
 
-  // Scoring & HUD state
+  // Scoring & Game State Machine ("start" | "playing" | "levelComplete" | "gameOver" | "victory")
   const GAME_TITLE = "Canopy Quest";
   const POINTS_PER_SEED = 100;
   const MAX_LIVES = 3;
   const LEVEL_TIME_LIMIT = 60;
+  let gameState = "start";
   let score = 0;
   let lives = MAX_LIVES;
   let collectedSeedsCount = 0;
   let level = 1;
   let timeRemaining = LEVEL_TIME_LIMIT;
-  let levelComplete = false;
-  let gameOver = false;
   let loseReason = "";
 
   // Next Level button bounds (logical coordinates)
@@ -653,7 +652,7 @@
   };
 
   function checkLevelCompletion() {
-    if (levelComplete || collectedSeedsCount < SEEDS.length || !player.onGround) {
+    if (gameState !== "playing" || collectedSeedsCount < SEEDS.length || !player.onGround) {
       return;
     }
 
@@ -666,43 +665,14 @@
     const onFinishY = Math.abs(player.y + player.height - finishPlatform.y) < 2;
 
     if (onFinishX && onFinishY) {
-      levelComplete = true;
       player.vx = 0;
       player.vy = 0;
       player.state = "idle";
+      gameState = level >= LEVELS.length ? "victory" : "levelComplete";
     }
   }
 
-  function startNextLevel() {
-    level += 1;
-    levelComplete = false;
-    gameOver = false;
-    loseReason = "";
-    timeRemaining = LEVEL_TIME_LIMIT;
-    collectedSeedsCount = 0;
-
-    player.x = 90;
-    player.y = FLOOR_Y - player.height;
-    player.vx = 0;
-    player.vy = 0;
-    player.facing = 1;
-    player.onGround = true;
-    player.state = "idle";
-
-    for (const seed of SEEDS) {
-      seed.collected = false;
-    }
-    loadLevel(level);
-  }
-
-  function restartCurrentLevel() {
-    lives = MAX_LIVES;
-    gameOver = false;
-    loseReason = "";
-    levelComplete = false;
-    timeRemaining = LEVEL_TIME_LIMIT;
-    collectedSeedsCount = 0;
-
+  function resetPlayerForLevel() {
     player.x = 90;
     player.y = FLOOR_Y - player.height;
     player.vx = 0;
@@ -711,12 +681,52 @@
     player.onGround = true;
     player.state = "idle";
     player.invulnTimer = 0;
+  }
 
+  function startGame() {
+    score = 0;
+    lives = MAX_LIVES;
+    level = 1;
+    collectedSeedsCount = 0;
+    timeRemaining = LEVEL_TIME_LIMIT;
+    loseReason = "";
+    gameState = "playing";
+    resetPlayerForLevel();
+    loadLevel(1);
+  }
+
+  function startNextLevel() {
+    level += 1;
+    gameState = "playing";
+    loseReason = "";
+    timeRemaining = LEVEL_TIME_LIMIT;
+    collectedSeedsCount = 0;
+    resetPlayerForLevel();
     loadLevel(level);
   }
 
+  function restartCurrentLevel() {
+    lives = MAX_LIVES;
+    gameState = "playing";
+    loseReason = "";
+    timeRemaining = LEVEL_TIME_LIMIT;
+    collectedSeedsCount = 0;
+    resetPlayerForLevel();
+    loadLevel(level);
+  }
+
+  function handleOverlayAction() {
+    if (gameState === "start" || gameState === "victory") {
+      startGame();
+    } else if (gameState === "levelComplete") {
+      startNextLevel();
+    } else if (gameState === "gameOver") {
+      restartCurrentLevel();
+    }
+  }
+
   canvas.addEventListener("click", (event) => {
-    if (!levelComplete && !gameOver) return;
+    if (gameState === "playing") return;
 
     const rect = canvas.getBoundingClientRect();
     const scaleX = LOGICAL_WIDTH / rect.width;
@@ -730,11 +740,7 @@
       clickY >= NEXT_BTN.y &&
       clickY <= NEXT_BTN.y + NEXT_BTN.h
     ) {
-      if (gameOver) {
-        restartCurrentLevel();
-      } else {
-        startNextLevel();
-      }
+      handleOverlayAction();
     }
   });
   let lastTimestamp = 0;
@@ -856,7 +862,7 @@
         player.invulnTimer = 1.5;
 
         if (lives <= 0) {
-          gameOver = true;
+          gameState = "gameOver";
           loseReason = "Out of Lives!";
           player.vx = 0;
           player.vy = 0;
@@ -1309,52 +1315,82 @@
       ctx.fillText(hint.text, hint.x, hint.y);
     }
 
-    // Level Complete or Game Over modal
-    if (levelComplete || gameOver) {
-      const boxW = 420;
-      const boxH = 190;
+    // State overlays: Start, Level Complete, Game Over, Victory
+    if (gameState !== "playing") {
+      const isStart = gameState === "start";
+      const isVictory = gameState === "victory";
+      const isGameOver = gameState === "gameOver";
+
+      const boxW = isStart ? 520 : 440;
+      const boxH = isStart ? 250 : 190;
       const boxX = LOGICAL_WIDTH / 2 - boxW / 2;
       const boxY = LOGICAL_HEIGHT / 2 - boxH / 2 - 20;
 
-      ctx.fillStyle = "rgba(13, 30, 22, 0.92)";
-      ctx.strokeStyle = gameOver ? "#e63946" : "#ffe66d";
+      // Subtle backdrop dim
+      ctx.fillStyle = "rgba(8, 18, 14, 0.45)";
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+      ctx.fillStyle = "rgba(13, 30, 22, 0.94)";
+      ctx.strokeStyle = isGameOver ? "#e63946" : "#ffe66d";
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.roundRect(boxX, boxY, boxW, boxH, 18);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = gameOver ? "#ff6b6b" : "#ffe66d";
+      let title = `Level ${level} Complete!`;
+      let titleColor = "#ffe66d";
+      let subtitle = `All ${SEEDS.length} seeds collected • Score: ${score} • Time Left: ${formatTime(timeRemaining)}`;
+      let buttonLabel = "Next Level";
+      let buttonColor = "#70e000";
+
+      if (isStart) {
+        title = GAME_TITLE;
+        titleColor = "#b5e48c";
+        subtitle = "Collect all glowing seeds and reach the FINISH flag!";
+        buttonLabel = "Start Game";
+      } else if (isVictory) {
+        title = "Victory! Rainforest Mastered!";
+        titleColor = "#ffe66d";
+        subtitle = `Final Score: ${score} • Time Left: ${formatTime(timeRemaining)}`;
+        buttonLabel = "Play Again";
+      } else if (isGameOver) {
+        title = loseReason || "Game Over!";
+        titleColor = "#ff6b6b";
+        subtitle = `Score: ${score} • Try Level ${level} again`;
+        buttonLabel = "Restart Level";
+        buttonColor = "#ff9f1c";
+      }
+
+      ctx.fillStyle = titleColor;
       ctx.font = "700 28px system-ui, -apple-system, sans-serif";
-      ctx.fillText(
-        gameOver ? loseReason || "Game Over!" : `Level ${level} Complete!`,
-        LOGICAL_WIDTH / 2,
-        boxY + 46
-      );
+      ctx.fillText(title, LOGICAL_WIDTH / 2, boxY + 48);
 
       ctx.fillStyle = "#f7f9f2";
       ctx.font = "600 16px system-ui, -apple-system, sans-serif";
-      ctx.fillText(
-        gameOver
-          ? `Score: ${score} • Try Level ${level} again`
-          : `All ${SEEDS.length} seeds collected • Score: ${score} • Time Left: ${formatTime(timeRemaining)}`,
-        LOGICAL_WIDTH / 2,
-        boxY + 84
-      );
+      ctx.fillText(subtitle, LOGICAL_WIDTH / 2, boxY + 88);
 
-      // Action button
-      ctx.fillStyle = gameOver ? "#ff9f1c" : "#70e000";
+      if (isStart) {
+        ctx.fillStyle = "#b5e48c";
+        ctx.font = "500 14px system-ui, -apple-system, sans-serif";
+        ctx.fillText(
+          "Move: A / D or ← →   •   Jump: SPACE or ↑   •   Avoid red hazards!",
+          LOGICAL_WIDTH / 2,
+          boxY + 122
+        );
+      }
+
+      const btnY = isStart ? boxY + 165 : NEXT_BTN.y;
+      NEXT_BTN.y = btnY;
+
+      ctx.fillStyle = buttonColor;
       ctx.beginPath();
-      ctx.roundRect(NEXT_BTN.x, NEXT_BTN.y, NEXT_BTN.w, NEXT_BTN.h, 12);
+      ctx.roundRect(NEXT_BTN.x, btnY, NEXT_BTN.w, NEXT_BTN.h, 12);
       ctx.fill();
 
       ctx.fillStyle = "#0d1e16";
       ctx.font = "700 17px system-ui, -apple-system, sans-serif";
-      ctx.fillText(
-        gameOver ? "Restart Level" : "Next Level",
-        LOGICAL_WIDTH / 2,
-        NEXT_BTN.y + NEXT_BTN.h / 2
-      );
+      ctx.fillText(buttonLabel, LOGICAL_WIDTH / 2, btnY + NEXT_BTN.h / 2);
     }
 
     ctx.restore();
@@ -1362,10 +1398,10 @@
 
   function update(dt) {
     elapsedTime += dt;
-    if (!levelComplete && !gameOver) {
+    if (gameState === "playing") {
       timeRemaining = Math.max(0, timeRemaining - dt);
       if (timeRemaining <= 0) {
-        gameOver = true;
+        gameState = "gameOver";
         loseReason = "Time's Up!";
         player.vx = 0;
         player.vy = 0;
