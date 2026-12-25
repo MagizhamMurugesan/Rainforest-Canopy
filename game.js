@@ -626,11 +626,14 @@
   // Scoring & HUD state
   const GAME_TITLE = "Canopy Quest";
   const POINTS_PER_SEED = 100;
+  const MAX_LIVES = 3;
   let score = 0;
+  let lives = MAX_LIVES;
   let collectedSeedsCount = 0;
   let level = 1;
   let levelTime = 0;
   let levelComplete = false;
+  let gameOver = false;
 
   // Next Level button bounds (logical coordinates)
   const NEXT_BTN = {
@@ -681,8 +684,27 @@
     loadLevel(level);
   }
 
+  function restartCurrentLevel() {
+    lives = MAX_LIVES;
+    gameOver = false;
+    levelComplete = false;
+    levelTime = 0;
+    collectedSeedsCount = 0;
+
+    player.x = 90;
+    player.y = FLOOR_Y - player.height;
+    player.vx = 0;
+    player.vy = 0;
+    player.facing = 1;
+    player.onGround = true;
+    player.state = "idle";
+    player.invulnTimer = 0;
+
+    loadLevel(level);
+  }
+
   canvas.addEventListener("click", (event) => {
-    if (!levelComplete) return;
+    if (!levelComplete && !gameOver) return;
 
     const rect = canvas.getBoundingClientRect();
     const scaleX = LOGICAL_WIDTH / rect.width;
@@ -696,7 +718,11 @@
       clickY >= NEXT_BTN.y &&
       clickY <= NEXT_BTN.y + NEXT_BTN.h
     ) {
-      startNextLevel();
+      if (gameOver) {
+        restartCurrentLevel();
+      } else {
+        startNextLevel();
+      }
     }
   });
   let lastTimestamp = 0;
@@ -811,12 +837,20 @@
       const dy = h.y - closestY;
 
       if (dx * dx + dy * dy <= h.radius * h.radius) {
-        // Respawn cleanly at level start with brief invulnerability
-        player.x = 90;
-        player.y = FLOOR_Y - player.height;
-        player.vx = 0;
-        player.vy = 0;
-        player.invulnTimer = 1.0;
+        lives = Math.max(0, lives - 1);
+        player.invulnTimer = 1.5;
+
+        if (lives <= 0) {
+          gameOver = true;
+          player.vx = 0;
+          player.vy = 0;
+          player.state = "idle";
+        } else {
+          // Small knockback upward so the player can recover
+          player.vy = -260;
+          player.vx = player.x + player.width / 2 < h.x ? -180 : 180;
+        }
+        break;
       }
     }
   }
@@ -1130,6 +1164,28 @@
     ctx.textAlign = "center";
     ctx.fillText(`LVL ${level}`, 257, 40);
 
+    // Lives (hearts) pill next to Level
+    ctx.fillStyle = "rgba(13, 30, 22, 0.78)";
+    ctx.strokeStyle = "rgba(167, 232, 114, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(322, 16, 108, 48, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    for (let i = 0; i < MAX_LIVES; i++) {
+      const hx = 346 + i * 30;
+      const hy = 40;
+      ctx.fillStyle = i < lives ? "#ff5c8a" : "rgba(255, 255, 255, 0.18)";
+      ctx.beginPath();
+      ctx.arc(hx - 4, hy - 3, 5, 0, Math.PI * 2);
+      ctx.arc(hx + 4, hy - 3, 5, 0, Math.PI * 2);
+      ctx.moveTo(hx - 8.5, hy - 1);
+      ctx.lineTo(hx, hy + 8);
+      ctx.lineTo(hx + 8.5, hy - 1);
+      ctx.fill();
+    }
+
     // Right HUD panel: Score, Remaining Seeds, Timer
     const rightPanelW = 430;
     const rightPanelX = LOGICAL_WIDTH - rightPanelW - 20;
@@ -1237,42 +1293,52 @@
       ctx.fillText(hint.text, hint.x, hint.y);
     }
 
-    // Level Complete modal & Next Level button
-    if (levelComplete) {
+    // Level Complete or Game Over modal
+    if (levelComplete || gameOver) {
       const boxW = 420;
       const boxH = 190;
       const boxX = LOGICAL_WIDTH / 2 - boxW / 2;
       const boxY = LOGICAL_HEIGHT / 2 - boxH / 2 - 20;
 
       ctx.fillStyle = "rgba(13, 30, 22, 0.92)";
-      ctx.strokeStyle = "#ffe66d";
+      ctx.strokeStyle = gameOver ? "#e63946" : "#ffe66d";
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.roundRect(boxX, boxY, boxW, boxH, 18);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#ffe66d";
+      ctx.fillStyle = gameOver ? "#ff6b6b" : "#ffe66d";
       ctx.font = "700 28px system-ui, -apple-system, sans-serif";
-      ctx.fillText(`Level ${level} Complete!`, LOGICAL_WIDTH / 2, boxY + 46);
+      ctx.fillText(
+        gameOver ? "Out of Lives!" : `Level ${level} Complete!`,
+        LOGICAL_WIDTH / 2,
+        boxY + 46
+      );
 
       ctx.fillStyle = "#f7f9f2";
       ctx.font = "600 16px system-ui, -apple-system, sans-serif";
       ctx.fillText(
-        `All ${SEEDS.length} seeds collected • Score: ${score} • Time: ${formatTime(levelTime)}`,
+        gameOver
+          ? `Score: ${score} • Try Level ${level} again`
+          : `All ${SEEDS.length} seeds collected • Score: ${score} • Time: ${formatTime(levelTime)}`,
         LOGICAL_WIDTH / 2,
         boxY + 84
       );
 
-      // Next Level button
-      ctx.fillStyle = "#70e000";
+      // Action button
+      ctx.fillStyle = gameOver ? "#ff9f1c" : "#70e000";
       ctx.beginPath();
       ctx.roundRect(NEXT_BTN.x, NEXT_BTN.y, NEXT_BTN.w, NEXT_BTN.h, 12);
       ctx.fill();
 
       ctx.fillStyle = "#0d1e16";
       ctx.font = "700 17px system-ui, -apple-system, sans-serif";
-      ctx.fillText("Next Level", LOGICAL_WIDTH / 2, NEXT_BTN.y + NEXT_BTN.h / 2);
+      ctx.fillText(
+        gameOver ? "Restart Level" : "Next Level",
+        LOGICAL_WIDTH / 2,
+        NEXT_BTN.y + NEXT_BTN.h / 2
+      );
     }
 
     ctx.restore();
@@ -1280,7 +1346,7 @@
 
   function update(dt) {
     elapsedTime += dt;
-    if (!levelComplete) {
+    if (!levelComplete && !gameOver) {
       levelTime += dt;
       updatePlayer(dt);
       updateSeeds();
