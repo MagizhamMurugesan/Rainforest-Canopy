@@ -92,21 +92,19 @@
     phase: i * 0.7,
   }));
 
-  // Single-screen platformer-friendly branch & canopy platform layout
-  // Max jump height is ~116px (jumpForce -560, gravity 1350), so tiers are spaced 85-100px apart
-  // Kept clear of the top-left HUD and bottom-corner foreground foliage
+  // Level 1: Structured Tutorial Challenge
+  // Progresses from forest floor -> low branch -> simple gap -> higher branches -> upper canopy
   const PLATFORMS = [
-    // Lower branches
-    { x: 110, y: 540, w: 220, h: 26, type: "branch" },
-    { x: 910, y: 535, w: 230, h: 26, type: "branch" },
-    // Mid-level branches
-    { x: 450, y: 445, w: 260, h: 26, type: "branch" },
-    { x: 150, y: 350, w: 200, h: 24, type: "branch" },
-    { x: 790, y: 345, w: 220, h: 24, type: "branch" },
-    // High canopy platforms
-    { x: 440, y: 250, w: 230, h: 24, type: "canopy" },
-    { x: 220, y: 165, w: 190, h: 24, type: "canopy" },
-    { x: 730, y: 165, w: 210, h: 24, type: "canopy" },
+    // Step 2: First easy low branch (83px above floor)
+    { x: 450, y: 555, w: 200, h: 26, type: "branch" },
+    // Step 3: Simple gap & step up (75px higher, 80px gap)
+    { x: 730, y: 480, w: 200, h: 26, type: "branch" },
+    // Step 4: Higher branch
+    { x: 970, y: 400, w: 200, h: 24, type: "branch" },
+    // Step 5: Upper canopy platforms leading left
+    { x: 680, y: 310, w: 210, h: 24, type: "canopy" },
+    { x: 390, y: 230, w: 210, h: 24, type: "canopy" },
+    { x: 130, y: 155, w: 190, h: 24, type: "canopy" },
   ];
 
   const FLOWERS = [
@@ -118,22 +116,21 @@
     { x: 1145, y: 644, color: "#ff7b54", center: "#ffd56b", scale: 0.85 },
   ];
 
-  // Collectible glowing seeds placed cleanly across all tiers without overcrowding
+  // Tutorial seeds guiding the player along the path
   const SEEDS = [
-    // Forest floor
-    { x: 470, y: 612, radius: 10, phase: 0.2, collected: false },
-    { x: 730, y: 612, radius: 10, phase: 1.1, collected: false },
-    // Lower branches
-    { x: 220, y: 514, radius: 10, phase: 0.6, collected: false },
-    { x: 1025, y: 509, radius: 10, phase: 2.4, collected: false },
-    // Mid-level branches
-    { x: 580, y: 419, radius: 10, phase: 1.4, collected: false },
-    { x: 250, y: 324, radius: 10, phase: 0.4, collected: false },
-    { x: 900, y: 319, radius: 10, phase: 2.1, collected: false },
-    // High canopy platforms
-    { x: 555, y: 224, radius: 10, phase: 1.7, collected: false },
-    { x: 315, y: 139, radius: 10, phase: 0.8, collected: false },
-    { x: 835, y: 139, radius: 10, phase: 2.5, collected: false },
+    // Step 1: Easy floor seeds (teaches walking & collecting)
+    { x: 230, y: 612, radius: 10, phase: 0.2, collected: false },
+    { x: 360, y: 612, radius: 10, phase: 0.9, collected: false },
+    // Step 2: First jump onto low branch
+    { x: 550, y: 529, radius: 10, phase: 1.5, collected: false },
+    // Step 3: Simple gap jump
+    { x: 830, y: 454, radius: 10, phase: 2.1, collected: false },
+    // Step 4: Higher branch
+    { x: 1070, y: 374, radius: 10, phase: 0.6, collected: false },
+    // Step 5: Upper canopy progression
+    { x: 785, y: 284, radius: 10, phase: 1.3, collected: false },
+    { x: 495, y: 204, radius: 10, phase: 2.4, collected: false },
+    { x: 225, y: 129, radius: 10, phase: 1.8, collected: false },
   ];
 
   // --- Drawing Helpers ---
@@ -525,7 +522,7 @@
 
   // Player (Cute Rainforest Explorer)
   const player = {
-    x: 200,
+    x: 90,
     y: FLOOR_Y - 56,
     width: 34,
     height: 56,
@@ -968,6 +965,77 @@
     ctx.restore();
   }
 
+  function drawTutorialHints() {
+    ctx.save();
+    ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    const hints = [
+      {
+        text: "A / D or ← → to Move",
+        x: 220,
+        y: 565,
+        visible: !SEEDS[0].collected || !SEEDS[1].collected,
+      },
+      {
+        text: "SPACE or ↑ to Jump",
+        x: 420,
+        y: 510,
+        visible: !SEEDS[2].collected,
+      },
+      {
+        text: "Jump across gaps!",
+        x: 690,
+        y: 435,
+        visible: !SEEDS[3].collected,
+      },
+    ];
+
+    for (const hint of hints) {
+      if (!hint.visible) continue;
+      const padX = 12;
+      const textW = ctx.measureText(hint.text).width;
+      const boxW = textW + padX * 2;
+
+      ctx.fillStyle = "rgba(13, 30, 22, 0.72)";
+      ctx.strokeStyle = "rgba(181, 228, 140, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(hint.x - boxW / 2, hint.y - 14, boxW, 28, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f7f9f2";
+      ctx.fillText(hint.text, hint.x, hint.y);
+    }
+
+    // Level 1 Complete banner when all seeds are collected
+    if (collectedSeedsCount === SEEDS.length) {
+      ctx.fillStyle = "rgba(13, 30, 22, 0.85)";
+      ctx.strokeStyle = "#ffe66d";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(LOGICAL_WIDTH / 2 - 190, 90, 380, 74, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffe66d";
+      ctx.font = "700 24px system-ui, -apple-system, sans-serif";
+      ctx.fillText("Level 1 Complete!", LOGICAL_WIDTH / 2, 116);
+
+      ctx.fillStyle = "#b5e48c";
+      ctx.font = "600 15px system-ui, -apple-system, sans-serif";
+      ctx.fillText(
+        `All ${SEEDS.length} seeds collected • Score: ${score}`,
+        LOGICAL_WIDTH / 2,
+        144
+      );
+    }
+
+    ctx.restore();
+  }
+
   function update(dt) {
     elapsedTime += dt;
     updatePlayer(dt);
@@ -998,6 +1066,7 @@
     drawExplorer(player, elapsedTime);
     drawPollenMotes(elapsedTime);
     drawForegroundFraming();
+    drawTutorialHints();
     drawHUD();
   }
 
