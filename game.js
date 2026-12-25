@@ -414,12 +414,311 @@
     }
   }
 
+  const FLOOR_Y = 638;
+
+  // Player (Cute Rainforest Explorer)
+  const player = {
+    x: 200,
+    y: FLOOR_Y - 56,
+    width: 34,
+    height: 56,
+    vx: 0,
+    vy: 0,
+    speed: 280,
+    jumpForce: -560,
+    gravity: 1350,
+    facing: 1, // 1 = right, -1 = left
+    onGround: true,
+    state: "idle", // "idle" | "walk" | "jump" | "fall"
+    animTime: 0,
+  };
+
   // Game loop state
   let lastTimestamp = 0;
   let elapsedTime = 0;
 
+  function updatePlayer(dt) {
+    const moveLeft = keys.ArrowLeft || keys.KeyA;
+    const moveRight = keys.ArrowRight || keys.KeyD;
+    const jumpPressed = keys.ArrowUp || keys.KeyW || keys.Space;
+
+    if (moveLeft && !moveRight) {
+      player.vx = -player.speed;
+      player.facing = -1;
+    } else if (moveRight && !moveLeft) {
+      player.vx = player.speed;
+      player.facing = 1;
+    } else {
+      player.vx = 0;
+    }
+
+    if (jumpPressed && player.onGround) {
+      player.vy = player.jumpForce;
+      player.onGround = false;
+    }
+
+    player.vy += player.gravity * dt;
+
+    // Horizontal movement & screen bounds
+    player.x += player.vx * dt;
+    if (player.x < 16) player.x = 16;
+    if (player.x + player.width > LOGICAL_WIDTH - 16) {
+      player.x = LOGICAL_WIDTH - 16 - player.width;
+    }
+
+    // Vertical movement & one-way platform + floor collision
+    const prevBottom = player.y + player.height;
+    player.y += player.vy * dt;
+    const newBottom = player.y + player.height;
+
+    player.onGround = false;
+
+    if (player.vy >= 0) {
+      for (const p of PLATFORMS) {
+        const withinX =
+          player.x + player.width * 0.8 > p.x &&
+          player.x + player.width * 0.2 < p.x + p.w;
+        if (withinX && prevBottom <= p.y + 4 && newBottom >= p.y) {
+          player.y = p.y - player.height;
+          player.vy = 0;
+          player.onGround = true;
+          break;
+        }
+      }
+    }
+
+    if (player.y + player.height >= FLOOR_Y) {
+      player.y = FLOOR_Y - player.height;
+      player.vy = 0;
+      player.onGround = true;
+    }
+
+    // Animation state
+    if (!player.onGround) {
+      player.state = player.vy < 0 ? "jump" : "fall";
+    } else if (Math.abs(player.vx) > 10) {
+      player.state = "walk";
+    } else {
+      player.state = "idle";
+    }
+
+    player.animTime += dt;
+  }
+
+  function drawExplorer(p, time) {
+    const cx = p.x + p.width / 2;
+    const bottomY = p.y + p.height;
+
+    // Ground shadow when on or near a surface
+    if (p.onGround) {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(cx, bottomY, 18, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.save();
+    ctx.translate(cx, bottomY);
+    ctx.scale(p.facing, 1);
+
+    // Animation parameters
+    let bobY = 0;
+    let bodyTilt = 0;
+    let leftLegAngle = 0;
+    let rightLegAngle = 0;
+    let leftArmAngle = 0;
+    let rightArmAngle = 0;
+    let hatLift = 0;
+    let scarfWave = Math.sin(time * 4) * 3;
+
+    if (p.state === "idle") {
+      bobY = Math.sin(time * 3.2) * 1.5;
+      leftArmAngle = Math.sin(time * 3.2) * 0.06;
+      rightArmAngle = -Math.sin(time * 3.2) * 0.06;
+    } else if (p.state === "walk") {
+      const cycle = p.animTime * 12;
+      bobY = -Math.abs(Math.sin(cycle)) * 4;
+      bodyTilt = 0.08;
+      leftLegAngle = Math.sin(cycle) * 0.55;
+      rightLegAngle = -Math.sin(cycle) * 0.55;
+      leftArmAngle = -Math.sin(cycle) * 0.5;
+      rightArmAngle = Math.sin(cycle) * 0.5;
+      scarfWave = Math.sin(cycle * 1.2) * 5 - 4;
+    } else if (p.state === "jump") {
+      bodyTilt = -0.06;
+      leftLegAngle = 0.35;
+      rightLegAngle = -0.25;
+      leftArmAngle = -2.2;
+      rightArmAngle = -2.4;
+      hatLift = -2;
+      scarfWave = 8;
+    } else if (p.state === "fall") {
+      bodyTilt = 0.06;
+      leftLegAngle = -0.25;
+      rightLegAngle = 0.35;
+      leftArmAngle = -1.1;
+      rightArmAngle = -1.3;
+      hatLift = -3;
+      scarfWave = -10 + Math.sin(time * 14) * 3;
+    }
+
+    ctx.translate(0, bobY);
+    ctx.rotate(bodyTilt);
+
+    // Backpack (golden yellow, distinct from foliage)
+    ctx.fillStyle = "#ffd166";
+    ctx.strokeStyle = "#b57c1e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-16, -38, 12, 20, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Back leg
+    ctx.save();
+    ctx.translate(-4, -14);
+    ctx.rotate(leftLegAngle);
+    ctx.fillStyle = "#2b3a55";
+    ctx.beginPath();
+    ctx.roundRect(-4, 0, 8, 10, 3);
+    ctx.fill();
+    ctx.fillStyle = "#1d2d44";
+    ctx.beginPath();
+    ctx.roundRect(-4, 8, 10, 6, 3);
+    ctx.fill();
+    ctx.restore();
+
+    // Front leg
+    ctx.save();
+    ctx.translate(4, -14);
+    ctx.rotate(rightLegAngle);
+    ctx.fillStyle = "#35496b";
+    ctx.beginPath();
+    ctx.roundRect(-4, 0, 8, 10, 3);
+    ctx.fill();
+    ctx.fillStyle = "#1d2d44";
+    ctx.beginPath();
+    ctx.roundRect(-4, 8, 10, 6, 3);
+    ctx.fill();
+    ctx.restore();
+
+    // Back arm
+    ctx.save();
+    ctx.translate(-6, -33);
+    ctx.rotate(leftArmAngle);
+    ctx.fillStyle = "#e85d3f";
+    ctx.beginPath();
+    ctx.roundRect(-3, 0, 6, 13, 3);
+    ctx.fill();
+    ctx.fillStyle = "#ffcdb2";
+    ctx.beginPath();
+    ctx.arc(0, 14, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Torso (bright coral-orange explorer jacket)
+    ctx.fillStyle = "#ff6b4a";
+    ctx.strokeStyle = "#b83b24";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-10, -37, 20, 24, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    // Jacket collar / chest pocket detail
+    ctx.fillStyle = "#ff8c69";
+    ctx.beginPath();
+    ctx.roundRect(1, -30, 6, 6, 2);
+    ctx.fill();
+
+    // Flowing teal scarf
+    ctx.fillStyle = "#00e5ff";
+    ctx.beginPath();
+    ctx.moveTo(-8, -36);
+    ctx.quadraticCurveTo(-18, -34 + scarfWave * 0.5, -24, -30 + scarfWave);
+    ctx.quadraticCurveTo(-17, -26 + scarfWave * 0.5, -7, -32);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.roundRect(-9, -38, 18, 6, 3);
+    ctx.fill();
+
+    // Head
+    ctx.fillStyle = "#ffcdb2";
+    ctx.strokeStyle = "#d49a7c";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(1, -46, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rosy cheek
+    ctx.fillStyle = "rgba(255, 107, 107, 0.45)";
+    ctx.beginPath();
+    ctx.arc(7, -43, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eye (with occasional blink in idle)
+    const isBlinking = p.state === "idle" && Math.sin(time * 2.1) > 0.96;
+    ctx.fillStyle = "#1d2d44";
+    if (isBlinking) {
+      ctx.fillRect(5, -47, 4, 1.5);
+    } else {
+      ctx.beginPath();
+      ctx.arc(7, -47, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(7.6, -47.7, 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Explorer pith/safari hat
+    ctx.save();
+    ctx.translate(0, hatLift);
+    // Hat brim
+    ctx.fillStyle = "#f7e8c8";
+    ctx.strokeStyle = "#bfa475";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(1, -53, 15, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Hat crown
+    ctx.fillStyle = "#fff3d6";
+    ctx.beginPath();
+    ctx.arc(1, -54, 9.5, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Hat band
+    ctx.fillStyle = "#d4a373";
+    ctx.fillRect(-8, -56, 18, 3);
+    ctx.restore();
+
+    // Front arm
+    ctx.save();
+    ctx.translate(4, -33);
+    ctx.rotate(rightArmAngle);
+    ctx.fillStyle = "#ff6b4a";
+    ctx.beginPath();
+    ctx.roundRect(-3, 0, 6, 13, 3);
+    ctx.fill();
+    ctx.fillStyle = "#ffcdb2";
+    ctx.beginPath();
+    ctx.arc(0, 14, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
   function update(dt) {
     elapsedTime += dt;
+    updatePlayer(dt);
   }
 
   function render() {
@@ -438,6 +737,7 @@
     }
 
     drawForestFloor();
+    drawExplorer(player, elapsedTime);
     drawPollenMotes(elapsedTime);
     drawForegroundFraming();
   }
