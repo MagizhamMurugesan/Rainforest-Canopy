@@ -542,10 +542,12 @@
     animTime: 0,
   };
 
-  // Scoring
+  // Scoring & HUD state
+  const GAME_TITLE = "Canopy Quest";
   const POINTS_PER_SEED = 100;
   let score = 0;
   let collectedSeedsCount = 0;
+  let level = 1;
 
   // Game loop state
   let lastTimestamp = 0;
@@ -862,43 +864,106 @@
     ctx.restore();
   }
 
+  function formatTime(seconds) {
+    const totalSeconds = Math.max(0, Math.floor(seconds));
+    const mins = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+    const secs = String(totalSeconds % 60).padStart(2, "0");
+    return `${mins}:${secs}`;
+  }
+
   function drawHUD() {
+    const remainingSeeds = SEEDS.length - collectedSeedsCount;
+
     ctx.save();
 
-    // Translucent dark-emerald pill background
-    ctx.fillStyle = "rgba(13, 28, 22, 0.72)";
+    // Left HUD panel: Game Title & Level
+    ctx.fillStyle = "rgba(13, 30, 22, 0.78)";
     ctx.strokeStyle = "rgba(167, 232, 114, 0.45)";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(20, 18, 250, 48, 14);
+    ctx.roundRect(20, 16, 290, 48, 14);
     ctx.fill();
     ctx.stroke();
 
-    // Mini seed icon
+    // Leaf emblem
+    ctx.fillStyle = "#70e000";
+    ctx.beginPath();
+    ctx.ellipse(42, 40, 9, 5, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Game Title
+    ctx.fillStyle = "#f7f9f2";
+    ctx.font = "700 18px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(GAME_TITLE, 60, 40);
+
+    // Level pill
+    ctx.fillStyle = "rgba(181, 228, 140, 0.2)";
+    ctx.beginPath();
+    ctx.roundRect(218, 26, 78, 28, 10);
+    ctx.fill();
+
+    ctx.fillStyle = "#b5e48c";
+    ctx.font = "700 14px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`LVL ${level}`, 257, 40);
+
+    // Right HUD panel: Score, Remaining Seeds, Timer
+    const rightPanelW = 430;
+    const rightPanelX = LOGICAL_WIDTH - rightPanelW - 20;
+    ctx.fillStyle = "rgba(13, 30, 22, 0.78)";
+    ctx.strokeStyle = "rgba(167, 232, 114, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(rightPanelX, 16, rightPanelW, 48, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    // Score
+    ctx.fillStyle = "#ffe66d";
+    ctx.font = "700 16px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`SCORE ${score}`, rightPanelX + 20, 40);
+
+    // Divider 1
+    ctx.strokeStyle = "rgba(167, 232, 114, 0.25)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(rightPanelX + 148, 26);
+    ctx.lineTo(rightPanelX + 148, 54);
+    ctx.stroke();
+
+    // Mini seed icon + Remaining Seeds
     ctx.fillStyle = "#ffe66d";
     ctx.beginPath();
-    ctx.moveTo(42, 32);
-    ctx.quadraticCurveTo(50, 42, 42, 52);
-    ctx.quadraticCurveTo(34, 42, 42, 32);
+    ctx.moveTo(rightPanelX + 172, 31);
+    ctx.quadraticCurveTo(rightPanelX + 179, 40, rightPanelX + 172, 49);
+    ctx.quadraticCurveTo(rightPanelX + 165, 40, rightPanelX + 172, 31);
     ctx.closePath();
     ctx.fill();
 
     ctx.fillStyle = "#70e000";
     ctx.beginPath();
-    ctx.ellipse(45, 31, 4, 2, -0.5, 0, Math.PI * 2);
+    ctx.ellipse(rightPanelX + 175, 30, 3.5, 2, -0.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Score & seed count text
-    ctx.fillStyle = "#f4f9f4";
-    ctx.font = "bold 20px system-ui, sans-serif";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(`Score: ${score}`, 60, 42);
+    ctx.fillStyle = "#f7f9f2";
+    ctx.font = "600 16px system-ui, -apple-system, sans-serif";
+    ctx.fillText(`SEEDS: ${remainingSeeds}`, rightPanelX + 190, 40);
 
+    // Divider 2
+    ctx.strokeStyle = "rgba(167, 232, 114, 0.25)";
+    ctx.beginPath();
+    ctx.moveTo(rightPanelX + 305, 26);
+    ctx.lineTo(rightPanelX + 305, 54);
+    ctx.stroke();
+
+    // Timer
     ctx.fillStyle = "#b5e48c";
-    ctx.font = "600 15px system-ui, sans-serif";
+    ctx.font = "700 16px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "right";
-    ctx.fillText(`${collectedSeedsCount}/${SEEDS.length}`, 254, 42);
+    ctx.fillText(`TIME ${formatTime(elapsedTime)}`, rightPanelX + rightPanelW - 20, 40);
 
     ctx.restore();
   }
