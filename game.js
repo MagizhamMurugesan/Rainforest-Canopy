@@ -544,6 +544,11 @@
     animTime: 0,
   };
 
+  // Scoring
+  const POINTS_PER_SEED = 100;
+  let score = 0;
+  let collectedSeedsCount = 0;
+
   // Game loop state
   let lastTimestamp = 0;
   let elapsedTime = 0;
@@ -642,6 +647,8 @@
 
       if (dx * dx + dy * dy <= seed.radius * seed.radius) {
         seed.collected = true;
+        score += POINTS_PER_SEED;
+        collectedSeedsCount += 1;
       }
     }
   }
@@ -857,6 +864,47 @@
     ctx.restore();
   }
 
+  function drawHUD() {
+    ctx.save();
+
+    // Translucent dark-emerald pill background
+    ctx.fillStyle = "rgba(13, 28, 22, 0.72)";
+    ctx.strokeStyle = "rgba(167, 232, 114, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(20, 18, 250, 48, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    // Mini seed icon
+    ctx.fillStyle = "#ffe66d";
+    ctx.beginPath();
+    ctx.moveTo(42, 32);
+    ctx.quadraticCurveTo(50, 42, 42, 52);
+    ctx.quadraticCurveTo(34, 42, 42, 32);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#70e000";
+    ctx.beginPath();
+    ctx.ellipse(45, 31, 4, 2, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Score & seed count text
+    ctx.fillStyle = "#f4f9f4";
+    ctx.font = "bold 20px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`Score: ${score}`, 60, 42);
+
+    ctx.fillStyle = "#b5e48c";
+    ctx.font = "600 15px system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(`${collectedSeedsCount}/${SEEDS.length}`, 254, 42);
+
+    ctx.restore();
+  }
+
   function update(dt) {
     elapsedTime += dt;
     updatePlayer(dt);
@@ -887,6 +935,7 @@
     drawExplorer(player, elapsedTime);
     drawPollenMotes(elapsedTime);
     drawForegroundFraming();
+    drawHUD();
   }
 
   function gameLoop(timestamp) {
