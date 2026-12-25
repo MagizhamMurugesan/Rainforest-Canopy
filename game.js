@@ -643,11 +643,17 @@
   let timeRemaining = LEVEL_TIME_LIMIT;
   let loseReason = "";
 
-  // Next Level button bounds (logical coordinates)
+  // Overlay button bounds (logical coordinates)
   const NEXT_BTN = {
     x: LOGICAL_WIDTH / 2 - 90,
     y: LOGICAL_HEIGHT / 2 + 24,
     w: 180,
+    h: 44,
+  };
+  const MENU_BTN = {
+    x: LOGICAL_WIDTH / 2 + 12,
+    y: LOGICAL_HEIGHT / 2 + 24,
+    w: 160,
     h: 44,
   };
 
@@ -706,6 +712,7 @@
   }
 
   function restartCurrentLevel() {
+    score = 0;
     lives = MAX_LIVES;
     gameState = "playing";
     loseReason = "";
@@ -713,6 +720,18 @@
     collectedSeedsCount = 0;
     resetPlayerForLevel();
     loadLevel(level);
+  }
+
+  function goToMainMenu() {
+    score = 0;
+    lives = MAX_LIVES;
+    level = 1;
+    collectedSeedsCount = 0;
+    timeRemaining = LEVEL_TIME_LIMIT;
+    loseReason = "";
+    gameState = "start";
+    resetPlayerForLevel();
+    loadLevel(1);
   }
 
   function handleOverlayAction() {
@@ -741,6 +760,14 @@
       clickY <= NEXT_BTN.y + NEXT_BTN.h
     ) {
       handleOverlayAction();
+    } else if (
+      gameState !== "start" &&
+      clickX >= MENU_BTN.x &&
+      clickX <= MENU_BTN.x + MENU_BTN.w &&
+      clickY >= MENU_BTN.y &&
+      clickY <= MENU_BTN.y + MENU_BTN.h
+    ) {
+      goToMainMenu();
     }
   });
   let lastTimestamp = 0;
@@ -1380,17 +1407,60 @@
         );
       }
 
-      const btnY = isStart ? boxY + 165 : NEXT_BTN.y;
-      NEXT_BTN.y = btnY;
+      const btnY = isStart ? boxY + 165 : boxY + 124;
 
-      ctx.fillStyle = buttonColor;
-      ctx.beginPath();
-      ctx.roundRect(NEXT_BTN.x, btnY, NEXT_BTN.w, NEXT_BTN.h, 12);
-      ctx.fill();
+      if (isStart) {
+        NEXT_BTN.x = LOGICAL_WIDTH / 2 - 90;
+        NEXT_BTN.w = 180;
+        NEXT_BTN.y = btnY;
 
-      ctx.fillStyle = "#0d1e16";
-      ctx.font = "700 17px system-ui, -apple-system, sans-serif";
-      ctx.fillText(buttonLabel, LOGICAL_WIDTH / 2, btnY + NEXT_BTN.h / 2);
+        ctx.fillStyle = buttonColor;
+        ctx.beginPath();
+        ctx.roundRect(NEXT_BTN.x, NEXT_BTN.y, NEXT_BTN.w, NEXT_BTN.h, 12);
+        ctx.fill();
+
+        ctx.fillStyle = "#0d1e16";
+        ctx.font = "700 17px system-ui, -apple-system, sans-serif";
+        ctx.fillText(buttonLabel, LOGICAL_WIDTH / 2, NEXT_BTN.y + NEXT_BTN.h / 2);
+      } else {
+        // Two side-by-side buttons: Primary action + Main Menu
+        NEXT_BTN.w = 165;
+        NEXT_BTN.x = LOGICAL_WIDTH / 2 - NEXT_BTN.w - 10;
+        NEXT_BTN.y = btnY;
+
+        MENU_BTN.w = 165;
+        MENU_BTN.x = LOGICAL_WIDTH / 2 + 10;
+        MENU_BTN.y = btnY;
+
+        ctx.fillStyle = buttonColor;
+        ctx.beginPath();
+        ctx.roundRect(NEXT_BTN.x, NEXT_BTN.y, NEXT_BTN.w, NEXT_BTN.h, 12);
+        ctx.fill();
+
+        ctx.fillStyle = "#0d1e16";
+        ctx.font = "700 16px system-ui, -apple-system, sans-serif";
+        ctx.fillText(
+          isGameOver ? "Restart" : buttonLabel,
+          NEXT_BTN.x + NEXT_BTN.w / 2,
+          NEXT_BTN.y + NEXT_BTN.h / 2
+        );
+
+        // Main Menu button
+        ctx.fillStyle = "rgba(181, 228, 140, 0.2)";
+        ctx.strokeStyle = "#b5e48c";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(MENU_BTN.x, MENU_BTN.y, MENU_BTN.w, MENU_BTN.h, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#f7f9f2";
+        ctx.fillText(
+          "Main Menu",
+          MENU_BTN.x + MENU_BTN.w / 2,
+          MENU_BTN.y + MENU_BTN.h / 2
+        );
+      }
     }
 
     ctx.restore();
