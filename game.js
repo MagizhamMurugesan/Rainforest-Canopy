@@ -8,6 +8,158 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
+  // --- Web Audio API Sound & Rainforest Ambience ---
+  const AudioEngine = (() => {
+    let audioCtx = null;
+    let masterGain = null;
+    let ambienceStarted = false;
+    let muted = false;
+
+    function ensureContext() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        audioCtx = new Ctx();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = muted ? 0 : 0.6;
+        masterGain.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      if (!ambienceStarted) {
+        startAmbience();
+      }
+      return audioCtx;
+    }
+
+    function startAmbience() {
+      if (!audioCtx || ambienceStarted) return;
+      ambienceStarted = true;
+
+      // Soft rainforest breeze (filtered noise)
+      const bufferSize = audioCtx.sampleRate * 2;
+      const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const output = noiseBuffer.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        output[i] = (lastOut + 0.02 * white) / 1.02;
+        lastOut = output[i];
+      }
+
+      const whiteNoise = audioCtx.createBufferSource();
+      whiteNoise.buffer = noiseBuffer;
+      whiteNoise.loop = true;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 380;
+
+      const breezeGain = audioCtx.createGain();
+      breezeGain.gain.value = 0.08;
+
+      whiteNoise.connect(filter);
+      filter.connect(breezeGain);
+      breezeGain.connect(masterGain);
+      whiteNoise.start();
+    }
+
+    function playTone(freqStart, freqEnd, duration, type = "sine", volume = 0.2) {
+      const ctx = ensureContext();
+      if (!ctx || muted) return;
+
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      osc.connect(gain);
+      gain.connect(masterGain);
+
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    return {
+      unlock: ensureContext,
+      playJump() {
+        playTone(260, 520, 0.14, "sine", 0.18);
+      },
+      playSeed() {
+        playTone(587, 880, 0.12, "triangle", 0.22);
+        setTimeout(() => playTone(880, 1175, 0.14, "sine", 0.16), 60);
+      },
+      playHit() {
+        playTone(180, 75, 0.22, "sawtooth", 0.2);
+      },
+      playClick() {
+        playTone(440, 620, 0.07, "triangle", 0.15);
+      },
+      toggleMute() {
+        muted = !muted;
+        if (masterGain && audioCtx) {
+          masterGain.gain.setValueAtTime(muted ? 0 : 0.6, audioCtx.currentTime);
+        }
+        return muted;
+      },
+      isMuted() {
+        return muted;
+      },
+    };
+  })();
+
+  // Particle system for visual polish
+  const PARTICLES = [];
+
+  function spawnParticles(x, y, color, count = 10, speed = 120) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const mag = speed * (0.5 + Math.random() * 0.7);
+      PARTICLES.push({
+        x,
+        y,
+        vx: Math.cos(angle) * mag,
+        vy: Math.sin(angle) * mag - 30,
+        life: 0.4 + Math.random() * 0.25,
+        maxLife: 0.65,
+        radius: 2.5 + Math.random() * 2.5,
+        color,
+      });
+    }
+  }
+
+  function updateParticles(dt) {
+    for (let i = PARTICLES.length - 1; i >= 0; i--) {
+      const pt = PARTICLES[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 280 * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) {
+        PARTICLES.splice(i, 1);
+      }
+    }
+  }
+
+  function drawParticles() {
+    for (const pt of PARTICLES) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   // Keyboard input state
   const keys = Object.create(null);
   const PREVENT_DEFAULT_KEYS = new Set([
@@ -19,8 +171,12 @@
   ]);
 
   function handleKeyDown(event) {
+    AudioEngine.unlock();
     if (PREVENT_DEFAULT_KEYS.has(event.code)) {
       event.preventDefault();
+    }
+    if (event.code === "KeyM") {
+      AudioEngine.toggleMute();
     }
     keys[event.code] = true;
   }
@@ -656,6 +812,14 @@
     w: 160,
     h: 44,
   };
+  const MUTE_BTN = {
+    x: LOGICAL_WIDTH - 460 - 44,
+    y: 16,
+    w: 44,
+    h: 48,
+  };
+
+  let mousePos = { x: -1, y: -1 };
 
   function checkLevelCompletion() {
     if (gameState !== "playing" || collectedSeedsCount < SEEDS.length || !player.onGround) {
@@ -744,29 +908,45 @@
     }
   }
 
-  canvas.addEventListener("click", (event) => {
-    if (gameState === "playing") return;
+  function isInsideRect(x, y, rect) {
+    return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+  }
 
+  canvas.addEventListener("mousemove", (event) => {
+    const rect = canvas.getBoundingClientRect();
+    mousePos.x = ((event.clientX - rect.left) * LOGICAL_WIDTH) / rect.width;
+    mousePos.y = ((event.clientY - rect.top) * LOGICAL_HEIGHT) / rect.height;
+
+    const hoveringMute = isInsideRect(mousePos.x, mousePos.y, MUTE_BTN);
+    const hoveringOverlay =
+      gameState !== "playing" &&
+      (isInsideRect(mousePos.x, mousePos.y, NEXT_BTN) ||
+        (gameState !== "start" && isInsideRect(mousePos.x, mousePos.y, MENU_BTN)));
+
+    canvas.style.cursor = hoveringMute || hoveringOverlay ? "pointer" : "default";
+  });
+
+  canvas.addEventListener("click", (event) => {
+    AudioEngine.unlock();
     const rect = canvas.getBoundingClientRect();
     const scaleX = LOGICAL_WIDTH / rect.width;
     const scaleY = LOGICAL_HEIGHT / rect.height;
     const clickX = (event.clientX - rect.left) * scaleX;
     const clickY = (event.clientY - rect.top) * scaleY;
 
-    if (
-      clickX >= NEXT_BTN.x &&
-      clickX <= NEXT_BTN.x + NEXT_BTN.w &&
-      clickY >= NEXT_BTN.y &&
-      clickY <= NEXT_BTN.y + NEXT_BTN.h
-    ) {
+    if (isInsideRect(clickX, clickY, MUTE_BTN)) {
+      AudioEngine.toggleMute();
+      AudioEngine.playClick();
+      return;
+    }
+
+    if (gameState === "playing") return;
+
+    if (isInsideRect(clickX, clickY, NEXT_BTN)) {
+      AudioEngine.playClick();
       handleOverlayAction();
-    } else if (
-      gameState !== "start" &&
-      clickX >= MENU_BTN.x &&
-      clickX <= MENU_BTN.x + MENU_BTN.w &&
-      clickY >= MENU_BTN.y &&
-      clickY <= MENU_BTN.y + MENU_BTN.h
-    ) {
+    } else if (gameState !== "start" && isInsideRect(clickX, clickY, MENU_BTN)) {
+      AudioEngine.playClick();
       goToMainMenu();
     }
   });
@@ -798,6 +978,8 @@
     if (jumpPressed && player.onGround) {
       player.vy = player.jumpForce;
       player.onGround = false;
+      AudioEngine.playJump();
+      spawnParticles(player.x + player.width / 2, player.y + player.height, "#b5e48c", 6, 80);
     }
 
     player.vy += player.gravity * dt;
@@ -887,6 +1069,8 @@
       if (dx * dx + dy * dy <= h.radius * h.radius) {
         lives = Math.max(0, lives - 1);
         player.invulnTimer = 1.5;
+        AudioEngine.playHit();
+        spawnParticles(player.x + player.width / 2, player.y + player.height / 2, "#ff6b6b", 12, 140);
 
         if (lives <= 0) {
           gameState = "gameOver";
@@ -918,6 +1102,8 @@
         seed.collected = true;
         score += POINTS_PER_SEED;
         collectedSeedsCount += 1;
+        AudioEngine.playSeed();
+        spawnParticles(seed.x, seed.y, "#ffe66d", 12, 130);
       }
     }
   }
@@ -1291,6 +1477,25 @@
     ctx.textAlign = "right";
     ctx.fillText(`TIME ${formatTime(timeRemaining)}`, rightPanelX + rightPanelW - 20, 40);
 
+    // Mute button
+    const muteHover = isInsideRect(mousePos.x, mousePos.y, MUTE_BTN);
+    ctx.fillStyle = muteHover ? "rgba(25, 52, 38, 0.9)" : "rgba(13, 30, 22, 0.78)";
+    ctx.strokeStyle = "rgba(167, 232, 114, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(MUTE_BTN.x, MUTE_BTN.y, MUTE_BTN.w, MUTE_BTN.h, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = AudioEngine.isMuted() ? "#ff6b6b" : "#b5e48c";
+    ctx.font = "700 16px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      AudioEngine.isMuted() ? "🔇" : "🔊",
+      MUTE_BTN.x + MUTE_BTN.w / 2,
+      MUTE_BTN.y + MUTE_BTN.h / 2 + 1
+    );
+
     ctx.restore();
   }
 
@@ -1468,6 +1673,7 @@
 
   function update(dt) {
     elapsedTime += dt;
+    updateParticles(dt);
     if (gameState === "playing") {
       timeRemaining = Math.max(0, timeRemaining - dt);
       if (timeRemaining <= 0) {
@@ -1509,6 +1715,7 @@
 
     drawHazards();
     drawExplorer(player, elapsedTime);
+    drawParticles();
     drawPollenMotes(elapsedTime);
     drawForegroundFraming();
     drawTutorialHints();
