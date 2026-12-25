@@ -153,12 +153,15 @@
         { x: 912, y: 124, radius: 10, phase: 2.7 },
       ],
       hazards: [
-        // Predictable falling thorny leaf
-        { type: "falling", x: 620, startY: 70, endY: 638, speedY: 115, radius: 12, phase: 0.0 },
-        // Swinging thorny branch
-        { type: "swing", anchorX: 465, anchorY: 160, length: 145, amplitude: 0.65, speed: 1.8, radius: 13, phase: 0.5 },
-        // Patrolling spiky pod
-        { type: "patrol", minX: 540, maxX: 700, y: 618, speed: 1.6, radius: 13, phase: 1.2 },
+        // Two falling thorny leaves at different speeds
+        { type: "falling", x: 465, startY: 70, endY: 638, speedY: 110, radius: 12, phase: 0.0 },
+        { type: "falling", x: 760, startY: 70, endY: 638, speedY: 155, radius: 12, phase: 1.8 },
+        // Two swinging thorny branches with opposite phases & different speeds
+        { type: "swing", anchorX: 415, anchorY: 150, length: 145, amplitude: 0.65, speed: 1.7, radius: 13, phase: 0.5 },
+        { type: "swing", anchorX: 825, anchorY: 150, length: 135, amplitude: 0.6, speed: 2.2, radius: 13, phase: 2.6 },
+        // Horizontal floor patrol & vertical canopy patrol
+        { type: "patrol", minX: 520, maxX: 720, y: 618, speed: 1.6, radius: 13, phase: 1.2 },
+        { type: "vpatrol", x: 615, minY: 155, maxY: 315, speed: 2.0, radius: 12, phase: 0.4 },
       ],
     },
   ];
@@ -172,7 +175,11 @@
     const def = LEVELS[index];
     PLATFORMS = def.platforms.map((p) => ({ ...p }));
     SEEDS = def.seeds.map((s) => ({ ...s, collected: false }));
-    HAZARDS = (def.hazards || []).map((h) => ({ ...h, x: h.x || h.anchorX || h.minX, y: h.y || h.startY || h.anchorY }));
+    HAZARDS = (def.hazards || []).map((h) => ({
+      ...h,
+      x: h.x ?? h.anchorX ?? h.minX,
+      y: h.y ?? h.startY ?? h.minY ?? h.anchorY,
+    }));
   }
 
   loadLevel(1);
@@ -827,6 +834,9 @@
       } else if (h.type === "patrol") {
         const t = (Math.sin(levelTime * h.speed + h.phase) + 1) * 0.5;
         h.x = h.minX + t * (h.maxX - h.minX);
+      } else if (h.type === "vpatrol") {
+        const t = (Math.sin(levelTime * h.speed + h.phase) + 1) * 0.5;
+        h.y = h.minY + t * (h.maxY - h.minY);
       }
 
       if (player.invulnTimer > 0) continue;
