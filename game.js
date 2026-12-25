@@ -117,6 +117,27 @@
     { x: 1145, y: 644, color: "#ff7b54", center: "#ffd56b", scale: 0.85 },
   ];
 
+  // Collectible glowing seeds placed on platforms and at different heights
+  const SEEDS = [
+    // Forest floor
+    { x: 460, y: 612, radius: 10, phase: 0.2, collected: false },
+    { x: 720, y: 612, radius: 10, phase: 1.1, collected: false },
+    // Lower branches
+    { x: 170, y: 514, radius: 10, phase: 0.6, collected: false },
+    { x: 250, y: 514, radius: 10, phase: 1.8, collected: false },
+    { x: 940, y: 509, radius: 10, phase: 2.4, collected: false },
+    { x: 1020, y: 509, radius: 10, phase: 0.9, collected: false },
+    // Mid-level branches
+    { x: 500, y: 419, radius: 10, phase: 1.4, collected: false },
+    { x: 600, y: 419, radius: 10, phase: 2.8, collected: false },
+    { x: 225, y: 329, radius: 10, phase: 0.4, collected: false },
+    { x: 875, y: 324, radius: 10, phase: 2.1, collected: false },
+    // High canopy platforms
+    { x: 525, y: 234, radius: 10, phase: 1.7, collected: false },
+    { x: 300, y: 159, radius: 10, phase: 0.8, collected: false },
+    { x: 795, y: 149, radius: 10, phase: 2.5, collected: false },
+  ];
+
   // --- Drawing Helpers ---
 
   function drawSkyAndSunbeams() {
@@ -426,6 +447,53 @@
     }
   }
 
+  function drawSeed(seed, time) {
+    if (seed.collected) return;
+
+    const bob = Math.sin(time * 3.5 + seed.phase) * 4;
+    const pulse = 1 + Math.sin(time * 4.5 + seed.phase) * 0.15;
+    const sx = seed.x;
+    const sy = seed.y + bob;
+
+    ctx.save();
+
+    // Outer soft glow
+    const glow = ctx.createRadialGradient(sx, sy, 2, sx, sy, seed.radius * 2.4 * pulse);
+    glow.addColorStop(0, "rgba(255, 245, 130, 0.85)");
+    glow.addColorStop(0.5, "rgba(140, 255, 140, 0.32)");
+    glow.addColorStop(1, "rgba(140, 255, 140, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(sx, sy, seed.radius * 2.4 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Teardrop seed body
+    ctx.fillStyle = "#ffe66d";
+    ctx.strokeStyle = "#e09f3e";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - seed.radius);
+    ctx.quadraticCurveTo(sx + seed.radius, sy, sx, sy + seed.radius);
+    ctx.quadraticCurveTo(sx - seed.radius, sy, sx, sy - seed.radius);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner bright core
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(sx - 2, sy - 1, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tiny green sprout leaf on top
+    ctx.fillStyle = "#70e000";
+    ctx.beginPath();
+    ctx.ellipse(sx + 4, sy - seed.radius - 1, 4.5, 2.5, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function drawPollenMotes(time) {
     for (const mote of POLLEN_MOTES) {
       const y = (mote.y - time * mote.speedY) % 560;
@@ -560,6 +628,22 @@
     }
 
     player.animTime += dt;
+  }
+
+  function updateSeeds() {
+    for (const seed of SEEDS) {
+      if (seed.collected) continue;
+
+      // Closest point on player's bounding box to the seed center
+      const closestX = Math.max(player.x, Math.min(seed.x, player.x + player.width));
+      const closestY = Math.max(player.y, Math.min(seed.y, player.y + player.height));
+      const dx = seed.x - closestX;
+      const dy = seed.y - closestY;
+
+      if (dx * dx + dy * dy <= seed.radius * seed.radius) {
+        seed.collected = true;
+      }
+    }
   }
 
   function drawExplorer(p, time) {
@@ -776,6 +860,7 @@
   function update(dt) {
     elapsedTime += dt;
     updatePlayer(dt);
+    updateSeeds();
   }
 
   function render() {
@@ -794,6 +879,11 @@
     }
 
     drawForestFloor();
+
+    for (const seed of SEEDS) {
+      drawSeed(seed, elapsedTime);
+    }
+
     drawExplorer(player, elapsedTime);
     drawPollenMotes(elapsedTime);
     drawForegroundFraming();
