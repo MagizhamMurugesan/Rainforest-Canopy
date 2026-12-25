@@ -92,14 +92,20 @@
     phase: i * 0.7,
   }));
 
-  // Single-screen platformer-friendly branch & mossy ledge layout
+  // Single-screen platformer-friendly branch & canopy platform layout
+  // Max jump height is ~116px (jumpForce -560, gravity 1350), so tiers are spaced 80-105px apart
   const PLATFORMS = [
-    { x: 120, y: 520, w: 230, h: 28, type: "branch" },
-    { x: 450, y: 450, w: 260, h: 28, type: "branch" },
-    { x: 840, y: 500, w: 240, h: 28, type: "branch" },
-    { x: 250, y: 320, w: 210, h: 26, type: "branch" },
-    { x: 700, y: 300, w: 230, h: 26, type: "branch" },
-    { x: 490, y: 200, w: 190, h: 24, type: "branch" },
+    // Lower branches
+    { x: 100, y: 540, w: 220, h: 26, type: "branch" },
+    { x: 860, y: 535, w: 240, h: 26, type: "branch" },
+    // Mid-level branches
+    { x: 420, y: 445, w: 260, h: 26, type: "branch" },
+    { x: 130, y: 355, w: 200, h: 24, type: "branch" },
+    { x: 760, y: 350, w: 230, h: 24, type: "branch" },
+    // High canopy platforms
+    { x: 410, y: 260, w: 230, h: 24, type: "canopy" },
+    { x: 690, y: 175, w: 210, h: 24, type: "canopy" },
+    { x: 210, y: 185, w: 180, h: 24, type: "canopy" },
   ];
 
   const FLOWERS = [
@@ -276,6 +282,41 @@
       ctx.beginPath();
       ctx.arc(mx, y + 12, 5, 0, Math.PI);
       ctx.fill();
+    }
+  }
+
+  function drawCanopyPlatform(p) {
+    const { x, y, w, h } = p;
+
+    // Lush leafy underside
+    ctx.fillStyle = "#1b5e32";
+    ctx.beginPath();
+    ctx.roundRect(x + 6, y + 6, w - 12, h - 4, 12);
+    ctx.fill();
+
+    // Overlapping foliage puffs along the canopy
+    ctx.fillStyle = "#2d934c";
+    for (let lx = x + 16; lx < x + w - 12; lx += 28) {
+      ctx.beginPath();
+      ctx.arc(lx, y + 12, 13, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Bright sunlit canopy top surface
+    const canopyGrad = ctx.createLinearGradient(x, y, x, y + 14);
+    canopyGrad.addColorStop(0, "#99e265");
+    canopyGrad.addColorStop(1, "#38b000");
+    ctx.fillStyle = canopyGrad;
+    ctx.beginPath();
+    ctx.roundRect(x - 4, y, w + 8, 12, 8);
+    ctx.fill();
+  }
+
+  function drawPlatform(p) {
+    if (p.type === "canopy") {
+      drawCanopyPlatform(p);
+    } else {
+      drawBranchPlatform(p);
     }
   }
 
@@ -749,7 +790,7 @@
     }
 
     for (const platform of PLATFORMS) {
-      drawBranchPlatform(platform);
+      drawPlatform(platform);
     }
 
     drawForestFloor();
